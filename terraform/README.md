@@ -2,6 +2,7 @@
 ```
 📁 terraform
 ├── main-infra/
+📄 
 ├── main-cicd/
 └── modules/
 ```
