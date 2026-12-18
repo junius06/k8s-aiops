@@ -1,0 +1,9 @@
+region       = "ap-northeast-2"
+project_name = "k8s-aiops-build"
+
+repository = {
+  name           = "owner/repo"
+  branch         = "main"
+  connection_arn = "arn:aws:codeconnections:ap-northeast-2:123456789012:connection/00000000-0000-0000-0000-000000000000"
+  buildspec      = "buildspec.yml"
+}

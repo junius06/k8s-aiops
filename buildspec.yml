@@ -1,0 +1,10 @@
+version: 0.2
+phases:
+  build:
+    commands:
+      - test -s examples/ec2-deployment/content/index.html
+artifacts:
+  base-directory: examples/ec2-deployment
+  files:
+    - appspec.yml
+    - content/**/*
