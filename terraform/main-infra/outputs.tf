@@ -26,3 +26,19 @@ output "private_route_table_ids" {
     vpc_name => { for rtb_name, rtb in vpc.pri_rtb : rtb_name => rtb.id }
   }
 }
+
+output "security_group_ids" {
+  description = "VPC별 Security Group 이름-ID 맵"
+  value = {
+    for vpc_name, sg_mod in module.sg :
+    vpc_name => { for sg_name, sg in sg_mod.sg : sg_name => sg.id }
+  }
+}
+
+output "eks_cluster_endpoints" {
+  description = "EKS 클러스터 이름별 엔드포인트 맵"
+  value = {
+    for cluster_name, eks_mod in module.eks :
+    cluster_name => eks_mod.eks_cluster[cluster_name].endpoint
+  }
+}

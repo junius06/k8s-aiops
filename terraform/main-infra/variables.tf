@@ -37,3 +37,13 @@ variable "region_code" {
     error_message = "region_code는 소문자 영숫자만 사용할 수 있습니다."
   }
 }
+
+variable "account_id" {
+  description = "AWS 계정 ID (12자리 숫자)"
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.account_id))
+    error_message = "account_id는 12자리 숫자여야 합니다."
+  }
+}

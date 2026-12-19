@@ -1,0 +1,128 @@
+##################################
+# EKS Cluster
+##################################
+eks_cluster_name: "${env}-${project}-${region_code}-eks-svc-cluster-01"
+eks_cluster_version: "1.35"
+eks_cluster_role_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_code}-role-eks-cluster"
+eks_cluster_auth_mode: "API_AND_CONFIG_MAP" # CONFIG_MAP, API or API_AND_CONFIG_MAP
+eks_cluster_allow_admin_access: "true" # default true
+eks_cluster_secret_enc_kms_key_arn: ""
+eks_cluster_tags:
+  "Name": "${env}-${project}-${region_code}-eks-svc-cluster-01"
+eks_cluster_vpc: "${env}-${project}-${region_code}-vpc"
+eks_cluster_subnets:
+  [
+    "${env}-${project}-${region_code}-sbn-eks-pri-a",
+    "${env}-${project}-${region_code}-sbn-eks-pri-b",
+  ]
+eks_cluster_security_group: ["${env}-${project}-${region_code}-sg-eks-cluster"]
+eks_cluster_public_endpoint_access: "true"
+eks_cluster_private_endpoint_access: "true"
+eks_cluster_service_ipv4_cidr: "10.7.224.0/22"
+eks_cluster_enabled_log_types: [] # api/audit/authenticator/controllerManager/scheduler
+##################################
+# EKS Cluster Addon
+##################################
+eks_cluster_addon: # default addon : coredns/kube-proxy/vpc-cni 우선 생성 후, 나머지 Addon은 클러스터 생성 후 생성 필요
+  - name: "coredns"
+    version: "v1.14.7-eksbuild.35"
+    role_arn: ""
+    configuration_values: "{\"tolerations\":[{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}" # 문자열 스크래핑 형식 - Karpenter Toleration 설정
+    configuration_conflicts_method: "NONE"
+  - name: "kube-proxy"
+    version: "v1.35.3-eksbuild.69"
+    role_arn: ""
+    configuration_values: ""
+    configuration_conflicts_method: "NONE"
+  - name: "vpc-cni"
+    version: "v1.23.2-eksbuild.12"
+    role_arn: ""
+    configuration_values: "{\"enableNetworkPolicy\":\"true\"}" # Network Policy Enable
+    configuration_conflicts_method: "NONE"
+  - name: "aws-ebs-csi-driver"
+    version: "v1.68.0-eksbuild.1"
+    role_arn: ""
+    configuration_values: "{\"controller\":{\"tolerations\":[{\"key\":\"CriticalAddonsOnly\",\"operator\":\"Exists\"},{\"effect\":\"NoExecute\",\"operator\":\"Exists\",\"tolerationSeconds\":300},{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}}"
+    configuration_conflicts_method: "NONE"
+    pod_identity_association:
+      role_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_code}-role-eks-addon-ebs"
+      service_account: "ebs-csi-controller-sa"
+  - name: "eks-pod-identity-agent"
+    version: "v1.4.1-eksbuild.3"
+    role_arn: ""
+    configuration_values: ""
+    configuration_conflicts_method: "NONE"
+##################################
+# EKS Node Group
+##################################
+eks_node_group:
+  - eks_node_group_name: "${env}-${project}-${region_code}-eks-svc-ng-01"
+    eks_node_group_role_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_code}-role-eks-worker"
+    eks_node_group_subnets: ["${env}-${project}-${region_code}-sbn-eks-pri-a", "${env}-${project}-${region_code}-sbn-eks-pri-b"]
+    eks_node_group_scaling:
+      min_size: "1"
+      max_size: "1"
+      desired_size: "1" # 해당 부분 Cluster Autoscaling 설정을 예상하여 ignore_changes 적용 / 사전 콘솔 수정 후, yaml 동기화 필요
+    eks_node_group_update_config:
+      max_unavailable_type: "percent" # percent / number
+      max_unavailable_value: "10"
+    eks_node_group_labels:
+      "env": "${env}"
+      "region": "${region_code}"
+      "role": "svc"
+    eks_node_group_taints:
+    - { key: "role", value: "karpenter", effect: "NO_SCHEDULE" }
+    eks_node_group_tags:
+      "Name": "${env}-${project}-${region_code}-eks-svc-ng-01"
+##################################
+# EKS Launch Template
+##################################
+eks_launch_template:
+  - eks_launch_template_name: "${env}-${project}-${region_code}-eks-svc-lt-01"
+    eks_launch_template_ami: "ami-0b98331790eb9bc53" # 
+    eks_launch_template_instance_type: "t3.medium"
+    eks_launch_template_security_group: ["${env}-${project}-${region_code}-sg-eks-worker"]
+    eks_launch_template_root_volume:
+      volume_device_name: "/dev/xvda" # 지정한 AMI의 root 볼륨의 디바이스명과 동일하게 해줘야 함!
+      volume_size: "30"
+      volume_type: "gp3"
+      volume_iops: "3000"
+      volume_kms_key_id: ""
+    eks_launch_template_sub_volume: []
+    eks_launch_template_metadata:
+      http_put_response_hop_limit: "2"
+      http_tokens: "required"  
+    eks_launch_template_resource_tags:
+      - resource_type: "instance" # instance / volume / network-interface
+        resource_tag:
+          "Name": "${env}-${project}-${region_code}-eks-svc-worker-01"
+    eks_launch_template_tags:
+      "Name": "${env}-${project}-${region_code}-eks-svc-lt-01"
+##################################
+# EKS Cluster IAM Access
+##################################
+eks_cluster_iam_access:
+  - iam_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_code}-role-eks-mgmt"
+    policy_arn: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+    scope_type: "cluster"
+    namespaces: []
+    kubernetes_groups: []
+##################################
+# EKS Cluster Pod Identity
+##################################
+eks_cluster_pod_identity:
+- iam_arn         : "arn:aws:iam::${account_id}:role/${env}-${project}-${region_code}-role-eks-karpenter"
+  namespace       : "karpenter"
+  service_account : "karpenter"
+- iam_arn         : "arn:aws:iam::${account_id}:role/${env}-${project}-${region_code}-role-eks-alb-controller"
+  namespace       : "aws-load-balancer"
+  service_account : "aws-load-balancer-controller"
+##################################
+# EKS Cluster OIDC IDP
+##################################
+eks_cluster_oidc_idp: []
+# - config_name    : "keycloak"
+#   client_id      : "eks-client"
+#   issuer_url     : "https://dev-us-keycloak.test.com/realms/dev"
+#   username_claim : "preferred_username"
+#   groups_claim   : "groups"

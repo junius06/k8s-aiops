@@ -1,0 +1,50 @@
+206,dev-fmm-an2-sg-eks-worker,egress,443,443,TCP,0.0.0.0/0,,,,EKS Public & Private Endpoint 기준 시 추가
+
+
+
+
+### Private SG 기준 최소 룰
+id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule_description
+1,dev-fmm-an2-sg-eks-mgmt,ingress,22,22,TCP,165.225.229.0/24,,,,EKS MGMT 인스턴스 SSH 접근 용도
+3,dev-fmm-an2-sg-eks-mgmt,egress,443,443,TCP,0.0.0.0/0,,,,EKS MGMT to EKS Cluster 접근 용도
+
+100,dev-fmm-an2-sg-eks-cluster,ingress,443,443,TCP,,dev-fmm-an2-sg-eks-mgmt,,,EKS MGMT to EKS Cluster 접근 용도
+101,dev-fmm-an2-sg-eks-cluster,ingress,443,443,TCP,,dev-fmm-an2-sg-eks-worker,,,WKND to Cluster 통신 용도
+102,dev-fmm-an2-sg-eks-cluster,egress,10250,10250,TCP,,dev-fmm-an2-sg-eks-worker,,,Cluster to WKDN 통신 용도(kubelet)
+
+201,dev-fmm-an2-sg-eks-worker,ingress,10250,10250,TCP,,dev-fmm-an2-sg-eks-cluster,,,Cluster to WKDN 통신 용도(kubelet)
+205,dev-fmm-an2-sg-eks-worker,egress,443,443,TCP,,dev-fmm-an2-sg-eks-cluster,,,WKND to Cluster 통신 용도
+203,dev-fmm-an2-sg-eks-worker,ingress,-1,-1,-1,,dev-fmm-an2-sg-eks-worker,,,WKND to WKND 통신 용도
+204,dev-fmm-an2-sg-eks-worker,egress,-1,-1,-1,,dev-fmm-an2-sg-eks-worker,,,WKND to WKND 통신 용도
+
+400,dev-fmm-an2-sg-vpce,egress,443,443,TCP,0.0.0.0/0,,,,Allow 443 Port
+
+
+
+
+
+
+
+
+### Public & Private 기준 최소 룰
+id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule_description,
+1,dev-fmm-an2-sg-eks-mgmt,ingress,22,22,TCP,165.225.229.0/24,,,,Allow SSH - EKS MGMT(My IP)
+2,dev-fmm-an2-sg-eks-mgmt,egress,443,443,TCP,0.0.0.0/0,,,,Allow SSH - EKS MGMT(HTTPS)
+3,dev-fmm-an2-sg-eks-mgmt,egress,80,80,TCP,0.0.0.0/0,,,,Allow SSH - EKS MGMT(HTTP)
+4,dev-fmm-an2-sg-eks-mgmt,ingress,22,22,TCP,203.236.8.208/32,,,,Allow SSH - EKS MGMT(My IP)
+
+100,dev-fmm-an2-sg-eks-cluster,ingress,443,443,TCP,,dev-fmm-an2-sg-eks-worker,,,Allow WKND
+101,dev-fmm-an2-sg-eks-cluster,ingress,443,443,TCP,,dev-fmm-an2-sg-eks-mgmt,,,Allow MGMT
+102,dev-fmm-an2-sg-eks-cluster,egress,10250,10250,TCP,,dev-fmm-an2-sg-eks-worker,,,Allow WKND
+
+
+201,dev-fmm-an2-sg-eks-worker,ingress,10250,10250,TCP,,dev-fmm-an2-sg-eks-cluster,,,Allow CPN
+202,dev-fmm-an2-sg-eks-worker,ingress,30000,32767,TCP,0.0.0.0/0,,,,Allow Any 30000-32767 Port
+203,dev-fmm-an2-sg-eks-worker,ingress,-1,-1,-1,,dev-fmm-an2-sg-eks-worker,,,Allow WKND
+204,dev-fmm-an2-sg-eks-worker,egress,-1,-1,-1,,dev-fmm-an2-sg-eks-worker,,,Allow WKND
+205,dev-fmm-an2-sg-eks-worker,egress,443,443,TCP,,dev-fmm-an2-sg-eks-cluster,,,Allow CPN
+206,dev-fmm-an2-sg-eks-worker,egress,443,443,TCP,0.0.0.0/0,,,,Allow HTTPS
+207,dev-fmm-an2-sg-eks-worker,egress,2049,2049,TCP,,scg-an2-mkkim-dev-efs,,,Allow EFS
+208,dev-fmm-an2-sg-eks-worker,ingress,9443,9443,TCP,,dev-fmm-an2-sg-eks-cluster,,,Allow CPN(webhook)
+
+301,scg-an2-mkkim-dev-efs,ingress,2049,2049,TCP,,dev-fmm-an2-sg-eks-worker,,,Allow WKND

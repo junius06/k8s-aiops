@@ -1,15 +1,16 @@
 locals {
   vpc_files = fileset("${path.module}/vpc", "*.yaml")
 
-  vpcs_list = [
-    for file in local.vpc_files : yamldecode(templatefile("${path.module}/vpc/${file}", {
+  vpcs_by_file = {
+    for file in local.vpc_files :
+    trimsuffix(file, ".yaml") => yamldecode(templatefile("${path.module}/vpc/${file}", {
       env         = var.env
       project     = var.project
       region_code = var.region_code
     }))
-  ]
+  }
 
-  vpcs = { for v in local.vpcs_list : v.vpc_name => v }
+  vpcs = { for _, v in local.vpcs_by_file : v.vpc_name => v }
 }
 
 module "vpc" {
