@@ -38,9 +38,9 @@ sources:
       codeconnections:
         key: "github"
         arn: "arn:aws:codeconnections:{REGION}:{ACCOUNT_ID}:connection/{CODECONNECTIONS_ARN}"
-        tags: # (선택 사항)
-          - key: ""
-            value: ""
+        tags:
+          - { key: ENV, value: "${ENV}" }
+          - { key: PROJECT, value: "${PROJECT}" }
       # "type: SECRETS_MANAGER"일 때만 사용
       secrets_manager:
         key: "" # GitHub Access Token 저장된 Secrets Manager 이름 입력
@@ -171,12 +171,9 @@ additional_options:
       object_key: ""
 
   environment_variables:
-    - name: "ENV"
-      value: "${ENV}"
-      type: "PLAINTEXT" # PLAINTEXT, PARAMETER, SECRETS_MANAGER
-    - name: "PROJECT"
-      value: "${PROJECT}"
-      type: "PLAINTEXT"
+    - { name: SERVICE_NAME, value: productcatalogservice, type: PLAINTEXT }
+    - { name: TARGET_ARCH, value: arm64, type: PLAINTEXT }
+    - { name: SOURCE_DIR, value: src/productcatalogservice, type: PLAINTEXT }
   parameter: "none" # 생성시 none 삭제하고 아래 주석 해제
     # - name: "PARAMETER_NAME"
     #   value: ""
