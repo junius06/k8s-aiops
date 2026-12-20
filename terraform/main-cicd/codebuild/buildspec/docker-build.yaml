@@ -7,27 +7,5 @@ phases:
         context="$CODEBUILD_SRC_DIR/$SOURCE_DIR"
         test -s "$context/Dockerfile"
         image="$SERVICE_NAME:$CODEBUILD_BUILD_NUMBER"
-        case "$(uname -m)" in
-          aarch64|arm64) native=arm64 ;;
-          x86_64) native=amd64 ;;
-          *) echo "Unsupported build host"; exit 1 ;;
-        esac
-        arch="${TARGET_ARCH:-$native}"
-        test "$arch" = "$native"
-        DOCKER_BUILDKIT=1 docker build \
-          --platform "linux/$arch" \
-          --build-arg BUILDPLATFORM="linux/$native" \
-          --build-arg TARGETPLATFORM="linux/$arch" \
-          --build-arg TARGETOS=linux \
-          --build-arg TARGETARCH="$arch" \
-          --tag "$image" "$context"
-        test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
+        DOCKER_BUILDKIT=1 docker build --tag "$image" "$context"
         docker image inspect --format '{{.Id}}' "$image"
-        if [ -n "${ECR_REPOSITORY_URI:-}" ]; then
-          registry="${ECR_REPOSITORY_URI%%/*}"
-          target="$ECR_REPOSITORY_URI:${CODEBUILD_RESOLVED_SOURCE_VERSION}-$CODEBUILD_BUILD_NUMBER"
-          aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$registry"
-          docker tag "$image" "$target"
-          docker push "$target"
-          echo "Pushed $target"
-        fi
