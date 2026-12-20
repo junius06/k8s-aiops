@@ -136,3 +136,8 @@ variable "project" {
     error_message = "프로젝트 유형, 웹훅 빌드 유형, 이벤트와 필터 조건을 확인하세요."
   }
 }
+
+variable "push_repository" {
+  type    = object({ arn = string, url = string })
+  default = null
+}

@@ -9,16 +9,54 @@ data "aws_iam_policy_document" "assume" {
 }
 
 data "aws_iam_policy_document" "permissions" {
-  statement {
-    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = ["${aws_cloudwatch_log_group.this.arn}:*"]
+  count = var.project.service_role == null ? 1 : 0
+  dynamic "statement" {
+    for_each = var.project.logs.cloudwatch ? [1] : []
+    content {
+      actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      resources = ["${aws_cloudwatch_log_group.this[0].arn}:*"]
+    }
   }
-  statement {
-    actions   = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
-    resources = ["${var.artifact_bucket_arn}/*"]
+  dynamic "statement" {
+    for_each = local.bucket_access ? [1] : []
+    content {
+      actions   = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
+      resources = ["${var.artifact_bucket_arn}/*"]
+    }
   }
-  statement {
-    actions   = ["s3:GetBucketLocation", "s3:GetBucketVersioning"]
-    resources = [var.artifact_bucket_arn]
+  dynamic "statement" {
+    for_each = local.bucket_access ? [1] : []
+    content {
+      actions   = ["s3:GetBucketLocation", "s3:GetBucketVersioning"]
+      resources = [var.artifact_bucket_arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.managed_ecr != null || var.push_repository != null ? [1] : []
+    content {
+      actions   = ["ecr:GetAuthorizationToken"]
+      resources = ["*"]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.managed_ecr[*]
+    content {
+      actions   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+      resources = [statement.value.arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = var.push_repository[*]
+    content {
+      actions   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage"]
+      resources = [statement.value.arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = length(local.connections) > 0 ? [1] : []
+    content {
+      actions   = ["codeconnections:GetConnection", "codeconnections:GetConnectionToken"]
+      resources = local.connections
+    }
   }
 }
