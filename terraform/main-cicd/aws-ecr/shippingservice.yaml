@@ -1,0 +1,8 @@
+create: true
+repository_name: "${project_name}-${env}-shippingservice"
+image_tag_mutability: IMMUTABLE
+scan_on_push: true
+tags:
+  Project: "${project_name}"
+  Environment: "${env}"
+  Service: shippingservice

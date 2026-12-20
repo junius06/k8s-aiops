@@ -1,0 +1,89 @@
+# Online Boutique 중 currencyservice만 빌드합니다.
+enabled: true
+build_name: "${PROJECT}-${ENV}-currencyservice"
+project_type: default_project
+description: "Build the Online Boutique currencyservice image for ${ENV}"
+public_build_access: false
+build_badge: false
+concurrent_build_limit: 1
+tags:
+  - { key: ENV, value: "${ENV}" }
+  - { key: PROJECT, value: "${PROJECT}" }
+  - { key: Service, value: currencyservice }
+
+sources:
+  source1:
+    source_provider: github
+    credentials:
+      override: true
+      type: CODECONNECTIONS
+      codeconnections:
+        key: k8s-aiops
+    repository_selection: my_repository
+    repository_name: junius06/k8s-aiops
+    source_version: main
+    git_clone_depth: 1
+    git_submodules: false
+    build_status: true
+    status_context: CodeBuild/currencyservice
+
+webhook:
+  enabled: true
+  build_type: single
+  approval_required: DISABLED
+  filter_group_1:
+    event_type:
+      PUSH: true
+    filter:
+      - condition: START_BUILD
+        type: HEAD_REF
+        pattern: "^refs/heads/main$"
+      - condition: START_BUILD
+        type: FILE_PATH
+        pattern: "^src/currencyservice/.*"
+  manual_creation: false
+
+computing: ec2
+ec2:
+  environment_image: managed
+  managed:
+    execution_mode: container
+    operation_system: amazon_linux
+    runtime: standard
+    image: aws/codebuild/amazonlinux-aarch64-standard:3.0
+    image_version: latest
+    gpu_enhanced_system: false
+
+service_role:
+  create: true
+  role_name: "${PROJECT}-${ENV}-currencyservice-codebuild"
+
+additional_options:
+  auto_retry: 0
+  time_limit: { hours: 1, minutes: 0 }
+  time_limit_while_waiting: { hours: 8, minutes: 0 }
+  auth: true # Docker 빌드용 권한 모드
+  instance_size: small
+  report_auto_search_info:
+    enabled: false
+  environment_variables:
+    - { name: SERVICE_NAME, value: currencyservice, type: PLAINTEXT }
+    - { name: TARGET_ARCH, value: arm64, type: PLAINTEXT }
+    - { name: SOURCE_DIR, value: src/currencyservice, type: PLAINTEXT }
+
+push_repository_key: currencyservice # aws-ecr/currencyservice.yaml
+buildspec: docker-build
+batch:
+  enabled: false
+artifacts:
+  artifact1:
+    identifier: default
+    type: none
+  additional_options:
+    cache:
+      type: none
+logs:
+  cloudwatch:
+    enabled: true
+  s3:
+    enabled: false

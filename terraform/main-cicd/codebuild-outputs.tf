@@ -32,10 +32,10 @@ locals {
         } : mode if on]
       }
       logs = {
-        cloudwatch          = try(local.codebuilds[k].logs.cloudwatch.enable, true)
+        cloudwatch          = try(local.codebuilds[k].logs.cloudwatch.enabled, local.codebuilds[k].logs.cloudwatch.enable, true)
         group_name          = try(coalesce(local.codebuilds[k].logs.cloudwatch.group_name, ""), null)
         stream_name         = try(coalesce(local.codebuilds[k].logs.cloudwatch.stream_name_prefix, ""), null)
-        s3_location         = try(local.codebuilds[k].logs.s3.enable, false) ? join("/", compact([local.codebuilds[k].logs.s3.bucket_name, local.codebuilds[k].logs.s3.prefix])) : null
+        s3_location         = try(local.codebuilds[k].logs.s3.enabled, local.codebuilds[k].logs.s3.enable, false) ? join("/", compact([local.codebuilds[k].logs.s3.bucket_name, local.codebuilds[k].logs.s3.prefix])) : null
         encryption_disabled = try(local.codebuilds[k].logs.s3.encryption_disable, false)
       }
     }

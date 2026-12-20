@@ -11,7 +11,7 @@ moved {
 }
 
 module "codedeploy" {
-  for_each          = local.codedeploys
+  for_each          = var.repository == null ? {} : local.codedeploys
   deployment_config = each.value.deployment_config
   rollback          = each.value.rollback
   source            = "../modules/terraform-aws-global-codedeploy"

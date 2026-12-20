@@ -7,10 +7,12 @@ locals {
   build_files = {
     for f in fileset("${path.module}/codebuild", "*.yaml") :
     trimsuffix(f, ".yaml") => yamldecode(templatefile("${path.module}/codebuild/${f}", {
+      PROJECT      = var.project_name
+      ENV          = var.env
       project_name = var.project_name
       env          = var.env
       region       = var.region
-    }))
+    })) if f != "values.yaml"
   }
   codebuilds = {
     for k, p in local.build_files : k => p
@@ -26,9 +28,13 @@ locals {
   build_sources = {
     for k, p in local.codebuilds : k => {
       for id, s in p.sources : id => merge(s, {
+        credentials = try(s.credentials.override, s.credentials != null, false) ? {
+          type     = try(s.credentials.type, null)
+          resource = try(s.credentials.resource, s.credentials.codeconnections.arn, data.aws_codestarconnections_connection.github[s.credentials.codeconnections.key].arn)
+        } : null
         source_provider = lookup(local.source_types, upper(s.source_provider), upper(s.source_provider))
         repository = (try(s.repository_selection, "") == "github_scope_webhook" ? "CODEBUILD_DEFAULT_WEBHOOK_SOURCE_LOCATION" :
-          try(s.repository_selection, "") == "my_account_repository" ? "https://github.com/${s.repository_name}.git" :
+          contains(["my_repository", "my_account_repository"], try(s.repository_selection, "")) ? "https://github.com/${s.repository_name}.git" :
         try(coalesce(try(s.repository_url, ""), try(s.repository, "")), null))
         source_version = try(coalesce(s.source_version, ""), null)
         target_url     = try(coalesce(s.target_url, ""), null)
@@ -65,10 +71,29 @@ moved {
   to   = module.codebuild["values"]
 }
 
+moved {
+  from = module.codebuild["buildspec"]
+  to   = module.codebuild["ec2-package"]
+}
+
 module "codebuild" {
-  source               = "../modules/codebuild"
-  for_each             = local.projects
-  project              = each.value
-  artifact_bucket_arn  = module.artifact_store.arn
-  artifact_bucket_name = module.artifact_store.name
+  source   = "../modules/terraform-aws-global-codebuild"
+  for_each = local.projects
+  project  = each.value
+  push_repository = try(each.value.push_repository_key, null) == null ? null : {
+    arn = aws_ecr_repository.build[each.value.push_repository_key].arn
+    url = aws_ecr_repository.build[each.value.push_repository_key].repository_url
+  }
+  artifact_bucket_arn  = try(module.artifact_store[0].arn, null)
+  artifact_bucket_name = try(module.artifact_store[0].name, null)
+}
+
+data "aws_codestarconnections_connection" "github" {
+  for_each = toset(flatten([
+    for p in local.codebuilds : [
+      for s in p.sources : s.credentials.codeconnections.key
+      if try(s.credentials.override && s.credentials.type == "CODECONNECTIONS" && !can(s.credentials.codeconnections.arn) && !can(s.credentials.resource), false)
+    ]
+  ]))
+  name = each.key
 }
