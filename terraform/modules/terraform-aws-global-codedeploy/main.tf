@@ -4,6 +4,8 @@ terraform {
   }
 }
 variable "name" { type = string }
+variable "deployment_config" { type = string }
+variable "rollback" { type = bool }
 variable "tag_key" { type = string }
 variable "tag_value" { type = string }
 resource "aws_iam_role" "this" {
@@ -22,15 +24,15 @@ resource "aws_codedeploy_deployment_group" "this" {
   app_name               = aws_codedeploy_app.this.name
   deployment_group_name  = var.name
   service_role_arn       = aws_iam_role.this.arn
-  deployment_config_name = "CodeDeployDefault.OneAtATime"
+  deployment_config_name = var.deployment_config
   ec2_tag_filter {
     key   = var.tag_key
     value = var.tag_value
     type  = "KEY_AND_VALUE"
   }
   auto_rollback_configuration {
-    enabled = true
-    events  = ["DEPLOYMENT_FAILURE"]
+    enabled = var.rollback
+    events  = var.rollback ? ["DEPLOYMENT_FAILURE"] : null
   }
   depends_on = [aws_iam_role_policy_attachment.this]
 }

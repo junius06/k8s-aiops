@@ -1,19 +1,27 @@
-variable "region" {
-  type    = string
-  default = "ap-northeast-2"
+variable "project_name" {
+  type = string
 }
-variable "project_name" { type = string }
+
+variable "env" {
+  type = string
+}
+
+variable "region" {
+  type = string
+}
+
+
 
 variable "repository" {
+  default = null
   type = object({
     name           = string
     url            = optional(string)
     branch         = optional(string, "main")
     connection_arn = string
-    buildspec      = optional(string, "buildspec.yml")
   })
   validation {
-    condition     = can(regex("^[^/ ]+/[^/ ]+$", var.repository.name))
+    condition     = var.repository == null || can(regex("^[^/ ]+/[^/ ]+$", var.repository.name))
     error_message = "repository.name에는 owner/repo 형식을 사용하세요."
   }
 }

@@ -1,0 +1,13 @@
+# repository 설정이 있는 경우에만 기존 CodePipeline과 연결됩니다.
+enabled: true
+build_name: "${project_name}"
+sources:
+  source1:
+    source_provider: CODEPIPELINE
+computing: ec2
+ec2:
+  image: aws/codebuild/standard:7.0
+  compute_type: BUILD_GENERAL1_SMALL
+buildspec: k8s-aiops
+artifacts:
+  type: CODEPIPELINE

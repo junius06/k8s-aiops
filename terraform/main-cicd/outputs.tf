@@ -1,15 +1,15 @@
 output "pipeline_name" {
-  value = module.codepipeline.name
+  value = { for key, item in module.codepipeline : key => item.name }
 }
 output "artifact_bucket_name" {
   value = module.artifact_store.name
 }
 output "codebuild_project_name" {
-  value = module.codebuild.name
+  value = { for key, item in module.codebuild : key => item.name }
 }
 output "codedeploy_application_name" {
-  value = module.codedeploy.app_name
+  value = { for key, item in module.codedeploy : key => item.app_name }
 }
 output "repository_url" {
-  value = coalesce(var.repository.url, "https://github.com/${var.repository.name}.git")
+  value = var.repository == null ? null : coalesce(var.repository.url, "https://github.com/${var.repository.name}.git")
 }

@@ -4,6 +4,8 @@ terraform {
   }
 }
 variable "name" { type = string }
+variable "detect_changes" { type = bool }
+variable "execution_mode" { type = string }
 variable "artifact_bucket_name" { type = string }
 variable "artifact_bucket_arn" { type = string }
 variable "connection_arn" { type = string }
@@ -24,9 +26,10 @@ resource "aws_iam_role_policy" "this" {
   policy = data.aws_iam_policy_document.permissions.json
 }
 resource "aws_codepipeline" "this" {
-  name          = var.name
-  role_arn      = aws_iam_role.this.arn
-  pipeline_type = "V2"
+  name           = var.name
+  role_arn       = aws_iam_role.this.arn
+  pipeline_type  = "V2"
+  execution_mode = var.execution_mode
   artifact_store {
     location = var.artifact_bucket_name
     type     = "S3"
@@ -42,6 +45,7 @@ resource "aws_codepipeline" "this" {
       output_artifacts = ["source"]
       configuration = {
         ConnectionArn    = var.connection_arn
+        DetectChanges    = tostring(var.detect_changes)
         FullRepositoryId = var.repository_id
         BranchName       = var.branch_name
       }

@@ -4,6 +4,8 @@ terraform {
   }
 }
 variable "name" { type = string }
+variable "image" { type = string }
+variable "compute_type" { type = string }
 variable "buildspec" { type = string }
 variable "artifact_bucket_arn" { type = string }
 resource "aws_iam_role" "this" {
@@ -23,8 +25,8 @@ resource "aws_codebuild_project" "this" {
   service_role = aws_iam_role.this.arn
   artifacts { type = "CODEPIPELINE" }
   environment {
-    compute_type = "BUILD_GENERAL1_SMALL"
-    image        = "aws/codebuild/standard:7.0"
+    compute_type = var.compute_type
+    image        = var.image
     type         = "LINUX_CONTAINER"
   }
   source {

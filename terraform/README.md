@@ -3,8 +3,7 @@
 📁 terraform
 ├── main-infra/
 |   ├── 📁 {MODULE}/
-|   |   ├── {MODULE}.yaml
-|   |   └── main.tf 
+|   |   └── {MODULE}.yaml
 |   ├── 📄 outputs.sh
 |   ├── 📄 providers.tf
 |   ├── 📄 variables.tf

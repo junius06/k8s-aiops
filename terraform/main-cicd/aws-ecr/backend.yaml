@@ -1,0 +1,8 @@
+# 새 저장소를 만들려면 true. 생성 후 false로 바꾸면 삭제 계획이 발생합니다.
+create: false
+repository_name: "${project_name}-${env}-backend-build"
+image_tag_mutability: MUTABLE # MUTABLE | IMMUTABLE
+scan_on_push: true
+tags:
+  Project: "${project_name}"
+  Environment: "${env}"

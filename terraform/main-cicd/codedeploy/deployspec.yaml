@@ -1,0 +1,5 @@
+project_name: k8s-aiops
+tag_key: CodeDeploy
+# tag_value 생략 시 프로젝트 이름 사용
+deployment_config: CodeDeployDefault.OneAtATime
+rollback: true
