@@ -1,0 +1,266 @@
+##############################
+# 프로젝트 구성
+##############################
+enabled: true
+
+# 프로젝트 이름
+build_name: "${PROJECT}-${ENV}-backend-build"
+
+# 프로젝트 유형
+project_type: "default_project" # default_project, runner_project
+
+# 추가 구성 (선택 사항)
+description: "CodeBuild project for ${PROJECT} in ${ENV} environment"
+public_build_access: false # true=활성화, false=비활성화
+build_badge: false # true=활성화, false=비활성화
+concurrent_build_limit: 1 # 동시 빌드 제한 수 / 0=제한 없음
+tags:
+  - key: "ENV"
+    value: "${ENV}"
+  - key: "PROJECT"
+    value: "${PROJECT}"
+
+
+##############################
+# 소스
+##############################
+# source1은 기본 소스입니다. 추가 소스의 키가 source_identifier가 됩니다.
+sources:
+  source1:
+    source_provider: "github" # none, github, github_enterprise_server, bitbucket, gitlab, gitlab_selfmanaged, s3, codecommmit
+    # 자격 증명 
+    credentials:
+      # 재정의 자격 증명은 이 프로젝트에만 사용
+      override: true 
+      # "override: true"일 때만 사용
+      type: "CODECONNECTIONS" # CODECONNECTIONS, SECRETS_MANAGER
+
+      # "type: CODECONNECTIONS"일 때만 사용
+      codeconnections:
+        key: "github"
+        arn: "arn:aws:codeconnections:{REGION}:{ACCOUNT_ID}:connection/{CODECONNECTIONS_ARN}"
+        tags: # (선택 사항)
+          - key: ""
+            value: ""
+      # "type: SECRETS_MANAGER"일 때만 사용
+      secrets_manager:
+        key: "" # GitHub Access Token 저장된 Secrets Manager 이름 입력
+
+    repository_selection: "my_repository" # my_repository, public_repository, github_scope_webhook
+    # my_repository, public_repository 선택시 자격 증명에 의해 리포지토리 자동 선택
+    repository_name: "" # public_repository 선택시, 저장소 이름 입력
+    repository_url: "" # public_repository 선택시, 저장소 URL 입력
+    source_version: "" # (선택 사항) 풀 요청, 브랜치, 커밋 ID, 태그 또는 참조와 커밋 ID 입력
+
+    # (선택 사항) 추가 구성
+    git_clone_depth: 1 # 1, 5, 25, Full
+    git_submodules: false # git 하위 모듈 활성화
+    # my_repository 선택시에만 설정 가능
+    build_status: true # 빌드가 시작 또는 종료될 때 소스 공급자에게 빌드 상태 보고
+    status_context: "This is a report for codebuild" # 환경 변수를 지원하는 빌드 상태의 구성 가능한 컨텍스트
+    target_url: "" # 환경 변수를 지원하는 빌드 상태와 함께 전송된 사용자 지정 URL
+
+  # Source 추가
+  # source2:
+
+##############################
+# 기본 소스 Webhook 이벤트
+# 내 GitHub 계정의 리포지토리 선택시
+##############################
+webhook:
+  enabled: true
+  # true일 때에만 webhook 이벤트 수신
+  build_type: "single" # 빌드 유형 (single: 단일 빌드 트리거, batch: 여러 빌드를 단일 실행으로 트리거)
+  # 설명 승인 필요 여부 (DISABLED, ALL_PULL_REQUESTS, FORK_PULL_REQUESTS)
+  approval_required: "DISABLED"
+  # 승인자 역할: ALL_PULL_REQUESTS 또는 FORK_PULL_REQUESTS 일 때에만 approval_role을 지정 가능
+  approval_role:
+    GITHUB_READ: false
+    GITHUB_TRIAGE: false
+    GITHUB_WRITE: true
+    GITHUB_ADMIN: true
+    GITHUB_MAINTAIN: true
+  # Webhook 이벤트 필터 그룹 (선택 사항)
+  filter_group_1:
+    event_type:
+      PUSH: false
+      PULL_REQUEST_CREATED: false
+      PULL_REQUEST_UPDATED: false
+      PULL_REQUEST_REOPENED: false
+      PULL_REQUEST_MERGED: false
+      PULL_REQUEST_CLOSED: false
+      WORKFLOW_JOB_QUEUED: false
+      RELEASED: false
+      PRERELEASED: false
+    filter:
+      - condition: "START_BUILD" # START_BUILD, DO_NOT_START_BUILD
+        type: "HEAD_REF" # BASE_REF, ~~~
+        pattern: "^refs/heads/main$"
+      # - { condition: DO_NOT_START_BUILD, type: FILE_PATH, pattern: "^docs/" }
+  # 추가 구성 (선택 사항)
+  manual_creation: false # GitHub 콘솔에서 이 리포지토리에 대한 웹훅을 수동으로 생성
+
+##############################
+# 환경
+##############################
+computing: "lambda_micro_vm" # lambda_micro_vm, lambda, ec2
+
+# computing 유형에 따라 환경 구성
+ec2:
+  environment_image: "managed" # managed, custom
+  managed:
+    execution_mode: "container" # container, instance
+    operation_system: "amazon_linux" # amazon_linux, ubuntu
+    runtime: "standard" # amazon_linux: standard, ubuntu: base
+    image: "aws/codebuild/amazonlinux-x86_64-standard:6.0"
+    image_version: "latest" # 실행 모드가 container일 때에만 선택
+    gpu_enhanced_system: false # GPU 강화 컴퓨팅 사용
+  custom:
+    environment_type: "arm" # ARM 컨테이너, Linux 컨테이너, Linux GPU
+    registry_ecr: true # true일 경우 Amazon ECR 사용, false일 경우 외부 도커 레지스트리에 호스팅된 이미지 사용
+    # ecr 또는 external_registry 둘 중 하나만 사용 가능
+    ecr:
+      # 내 ECR 계정
+      repository: ""
+      image: ""
+      # 자신의 계정 또는 액세스 권한이 있는 다른 계정의 ECR Repository사용할 경우: 이미지 전체 URI
+      repository_key: "" # aws-ecr/*.yaml 파일명 (확장자 제외)
+      ecr_repository_uri: ""
+    external_registry:
+      url: ""
+      credentials: "" # 선택 사항
+
+# 서울 Region 미지원
+# lambda:
+#   environment_image: "" #
+#   execution_mode: "container" # container, instance
+#   operation_system: "" # Amazon Linux, Ubuntu
+#   runtime: "standard"
+#   image: "aws/codebuild/amazonlinux-x86_64-lambda-standard:python3.12"
+
+lambda_micro_vm:
+  architecture: "aarch64"
+  runtime: "Python" # Python, Node.js, Java, Go, .NET, Ruby, Rust
+  Version: "3.15" # 호환되는 버전 확인하여 입력, 미입력시 AWS Console 기본값으로 설정
+
+service_role:
+  create: true # true일 경우 새 서비스 역할 생성, false일 경우 기존 서비스 역할 선택
+  role_name: "k8s-codebuild-role" # true일 경우 생성할 service_role 이름
+  role_arn: "" # false일 경우 존재하는 service_role의 arn
+
+# 추가 구성
+additional_options:
+  auto_retry: 0 # 자동 재시도 횟수 (0=재시도 없음)
+  time_limit:
+    hours: 1
+    minutes: 0
+  time_limit_while_waiting: # 5분-8시간 사이
+    hours: 8
+    minutes: 0
+  auth: false # 도커 이미지를 빌드하거나 빌드의 권한을 승격하려면 활성화
+
+  # 보고서 자동 검색 정보
+  report_auto_search_info:
+    enabled: false # 빌드 프로젝트에 대한 정보 자동 보고 활성화
+    auto_search_directory: "" # (선택 사항) 활성화 시 선택 가능. 기본값: **/*
+
+  # 인증서
+  certificates:
+    install: false # 인증서 설치 활성화
+    s3: # S3 버킷에서 인증서 설치
+      bucket_name: "k8s-aiops-certificates"
+      object_key: ""
+
+  environment_variables:
+    - name: "ENV"
+      value: "${ENV}"
+      type: "PLAINTEXT" # PLAINTEXT, PARAMETER, SECRETS_MANAGER
+    - name: "PROJECT"
+      value: "${PROJECT}"
+      type: "PLAINTEXT"
+  parameter: "none" # 생성시 none 삭제하고 아래 주석 해제
+    # - name: "PARAMETER_NAME"
+    #   value: ""
+    #   kms_key_arn: "" # Optional
+
+  #### EC2 선택시 가능한 추가 옵션 ###
+  # AWS CodeBuild 프로젝트가 액세스할 VPC 선택
+  vpc: ""
+  subnet: ""
+  security_group: ""
+
+  host_kernel: "latest" # kernel-6, kernel-4
+
+  instance_size: "small" # micro, small, medium, large, xlarge, 2xlarge
+
+  docker_server:
+    # 이 프로젝트에 대한 Docker 서버 활성화
+    enabled: false
+    docker_computing_size: "small" # micro, small, medium, large, xlarge, 2xlarge
+    registry_credentials: "" # (선택 사항)
+
+  file_system:
+    identifier: # 식별자
+      id: ""
+      directory_path: "" # (선택 사항)
+      mount_point: ""
+      mount_option: "" # (선택 사항)
+    # identifier-02: # 식별자
+    #   id: ""
+    #   directory_path: "" # (선택 사항)
+    #   mount_point: ""
+    #   mount_option: "" # (선택 사항)
+
+buildspec: "k8s-aiops" # codebuild/buildspec/k8s-aiops.yaml
+
+batch:
+  enabled: false
+  # 배치 구성 정의 활성화 시
+  service_role:
+    create: false # true일 경우 새 서비스 역할 생성, false일 경우 기존 서비스 역할 선택
+    role_name: "" # true일 경우 생성할 service_role 이름
+    role_arn: "" # false일 경우 존재하는 service_role의 arn
+
+artifacts:
+  # 아티팩트1 - 기본
+  artifact1:
+    identifier: "default"
+    type: "none" # none, Amazon S3
+  # (추가 사항)
+  artifact2:
+    enabled: false # 사용할 때 true로 변경하고 bucket_name 입력
+    identifier: "test"
+    type: "s3"
+    bucket_name: ""
+    semantic_versioning_enabled: false
+    # semantic_versioning_enable 활성화 시 입력 불필요
+    object_name: ""
+    path: "" # (선택 사항)
+    namespace_type: "none" # (선택 사항) none, build_id
+    artifact_encryption_disable: false
+
+  # 추가 구성
+  additional_options:
+    encryption_key: "" # (선택 사항) # arn:aws:kms:<region-ID>:<account-ID>:key/<key-ID>
+    cache:
+      type: "none" # none, s3, local
+      s3:
+        bucket_name: ""
+        prefix: "" #  (선택 사항)
+        lifecycle: "" # (선택 사항) days
+        namespace: "" # (선택 사항)
+      local:
+        docker_layer_cache: false
+        custom_cache: false
+
+# 선택 사항
+logs:
+  cloudwatch:
+    enabled: false # true: 빌드 출력 로그가 cloudwatch에 업로드
+    group_name: "" # 기본 로그 그룹 이름: /aws/codebuild/<project-name>
+    stream_name_prefix: "" # (선택 사항)
+  s3:
+    enabled: false
+    bucket_name: ""
+    prefix: ""
+    encryption_disable: false
