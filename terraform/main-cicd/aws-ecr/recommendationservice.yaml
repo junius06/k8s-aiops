@@ -1,8 +1,0 @@
-create: true
-repository_name: "${Project}-${Environment}-recommendationservice"
-image_tag_mutability: IMMUTABLE
-scan_on_push: true
-tags:
-  PROJECT: "${Project}"
-  ENV: "${Environment}"
-  Service: recommendationservice

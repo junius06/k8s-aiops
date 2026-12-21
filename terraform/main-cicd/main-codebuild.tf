@@ -78,10 +78,10 @@ module "codebuild" {
   source   = "../modules/terraform-aws-global-codebuild"
   for_each = local.projects
   project  = each.value
-  push_repository = try(each.value.push_repository_key, null) == null ? null : {
-    arn = aws_ecr_repository.build[each.value.push_repository_key].arn
-    url = aws_ecr_repository.build[each.value.push_repository_key].repository_url
-  }
+  push_repository = contains(keys(aws_ecr_repository.build), each.key) ? {
+    arn = aws_ecr_repository.build[each.key].arn
+    url = aws_ecr_repository.build[each.key].repository_url
+  } : null
   artifact_bucket_arn  = try(module.artifact_store[0].arn, null)
   artifact_bucket_name = try(module.artifact_store[0].name, null)
 }

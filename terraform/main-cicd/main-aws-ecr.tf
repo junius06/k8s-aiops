@@ -1,24 +1,14 @@
-locals {
-  ecr_specs = {
-    for f in fileset("${path.module}/aws-ecr", "*.yaml") :
-    trimsuffix(f, ".yaml") => yamldecode(templatefile("${path.module}/aws-ecr/${f}", {
-      Project     = var.project
-      Environment = var.env
-      region      = var.aws_region
-    }))
-  }
-}
-
+# 프로젝트를 잠시 비활성화해도 이미지 저장소는 유지한다.
 resource "aws_ecr_repository" "build" {
-  for_each = { for key, spec in local.ecr_specs : key => spec if spec.create }
+  for_each = { for key, spec in local.build_files : key => spec if try(spec.ecr.create, false) }
 
-  name                 = each.value.repository_name
-  image_tag_mutability = try(each.value.image_tag_mutability, "MUTABLE")
+  name                 = each.value.build_name
+  image_tag_mutability = try(each.value.ecr.image_tag_mutability, "IMMUTABLE")
   force_delete         = false
-  tags                 = try(each.value.tags, {})
+  tags                 = { for tag in try(each.value.tags, []) : tag.key => tag.value }
 
   image_scanning_configuration {
-    scan_on_push = try(each.value.scan_on_push, true)
+    scan_on_push = try(each.value.ecr.scan_on_push, true)
   }
 }
 

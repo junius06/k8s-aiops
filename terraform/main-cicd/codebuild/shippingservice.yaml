@@ -71,7 +71,11 @@ additional_options:
     - { name: TARGET_ARCH, value: arm64, type: PLAINTEXT }
     - { name: SOURCE_DIR, value: src/shippingservice, type: PLAINTEXT }
 
-push_repository_key: shippingservice # aws-ecr/shippingservice.yaml
+ecr:
+  create: true
+  image_tag_mutability: IMMUTABLE
+  scan_on_push: true
+
 buildspec: docker-build
 batch:
   enabled: false

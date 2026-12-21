@@ -3,6 +3,12 @@
 ##############################
 enabled: true
 
+# 빌드 결과를 저장할 ECR. 저장소 이름은 build_name과 동일합니다.
+ecr:
+  create: true
+  image_tag_mutability: IMMUTABLE
+  scan_on_push: true
+
 # 프로젝트 이름
 build_name: "${Project}-${Environment}-backend"
 
@@ -17,7 +23,7 @@ concurrent_build_limit: 1 # 동시 빌드 제한 수 / 0=제한 없음
 tags:
   - { key: ENV, value: "${Environment}" }
   - { key: PROJECT, value: "${Project}" }
-  - { key: Service, value: {SERVICE} }
+  - { key: Service, value: "backend" }
 
 
 ##############################
@@ -123,7 +129,7 @@ ec2:
       repository: ""
       image: ""
       # 자신의 계정 또는 액세스 권한이 있는 다른 계정의 ECR Repository사용할 경우: 이미지 전체 URI
-      repository_key: "" # aws-ecr/*.yaml 파일명 (확장자 제외)
+      repository_key: "" # 빌드 환경용 ECR을 생성하는 codebuild/*.yaml 파일명 (확장자 제외)
       ecr_repository_uri: ""
     external_registry:
       url: ""

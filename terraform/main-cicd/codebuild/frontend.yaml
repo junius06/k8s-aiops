@@ -70,7 +70,11 @@ additional_options:
     - { name: SERVICE_NAME, value: frontend, type: PLAINTEXT }
     - { name: SOURCE_DIR, value: src/frontend, type: PLAINTEXT }
 
-push_repository_key: frontend # aws-ecr/frontend.yaml
+ecr:
+  create: true
+  image_tag_mutability: IMMUTABLE
+  scan_on_push: true
+
 buildspec: docker-build
 batch:
   enabled: false
