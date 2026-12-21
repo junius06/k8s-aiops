@@ -8,8 +8,7 @@
 
 | 디렉터리 | 관리하는 설정 | Terraform 진입점 |
 | --- | --- | --- |
-| [aws-ecr/](./aws-ecr/) | 서비스별 프라이빗 이미지 저장소 이름, 생성 여부, 태그 변경 정책, 푸시 시 스캔 | [main-aws-ecr.tf](./main-aws-ecr.tf) |
-| [codebuild/](./codebuild/) | GitHub 인증, 웹훅 필터, 빌드 환경, IAM 역할, 로그, 공통 Buildspec과 푸시 대상 | [main-codebuild.tf](./main-codebuild.tf) |
+| [codebuild/](./codebuild/) | GitHub 인증, 웹훅 필터, 빌드 환경, IAM 역할, 로그, 공통 Buildspec과 서비스별 ECR 저장소 | [main-codebuild.tf](./main-codebuild.tf), [main-aws-ecr.tf](./main-aws-ecr.tf) |
 | [codedeploy/](./codedeploy/) | EC2 배포 대상 태그, 배포 순서, 실패 시 자동 롤백 | [main-codedeploy.tf](./main-codedeploy.tf) |
 | [codepipeline/](./codepipeline/) | 소스 저장소와 브랜치, 빌드 프로젝트와 배포 그룹 연결, 파이프라인 실행 방식 | [main-codepipeline.tf](./main-codepipeline.tf) |
 
@@ -37,9 +36,9 @@ flowchart LR
 | `credentials.codeconnections.key: k8s-aiops` | 해당 이름의 기존 GitHub 연결을 AWS에서 조회합니다. |
 | `buildspec: docker-build` | [공통 Buildspec](./codebuild/buildspec/docker-build.yaml)의 내용을 프로젝트에 전달합니다. |
 | `SOURCE_DIR=src/frontend` | Git 저장소 루트에서 Docker 빌드 컨텍스트를 찾습니다. |
-| `push_repository_key: frontend` | [aws-ecr/frontend.yaml](./aws-ecr/frontend.yaml)의 저장소 ARN과 URL을 가져와 IAM 정책과 `ECR_REPOSITORY_URI`에 사용합니다. |
+| `ecr.create: true` | `build_name`과 같은 이름의 ECR을 만들고 같은 파일 키로 연결합니다. CodeBuild에 해당 저장소의 푸시 권한과 `ECR_REPOSITORY_URI`를 전달합니다. |
 
-루트 모듈은 [빌드 환경](./codebuild-environment.tf)과 [아티팩트·캐시·로그](./codebuild-outputs.tf) 설정을 변환해 [CodeBuild 자식 모듈](../modules/terraform-aws-global-codebuild/)에 전달합니다. [values.yaml](./codebuild/values.yaml)은 참고용 템플릿이므로 프로젝트 생성 대상에서 제외합니다.
+루트 모듈은 [빌드 환경과 아티팩트·캐시·로그](./locals-codebuild.tf) 설정을 변환해 [CodeBuild 자식 모듈](../modules/terraform-aws-global-codebuild/)에 전달합니다. [values.yaml](./codebuild/values.yaml)은 참고용 템플릿이므로 프로젝트 생성 대상에서 제외합니다.
 
 ### frontend 리소스 예시
 
@@ -54,20 +53,20 @@ flowchart LR
 
 ## 서비스별 빌드 경로
 
-| CodeBuild 설정 | Docker 빌드 경로 | 아키텍처 | ECR 설정 |
-| --- | --- | --- | --- |
-| [adservice](./codebuild/adservice.yaml) | `src/adservice` | arm64 | [저장소](./aws-ecr/adservice.yaml) |
-| [cartservice](./codebuild/cartservice.yaml) | `src/cartservice/src` | arm64 | [저장소](./aws-ecr/cartservice.yaml) |
-| [checkoutservice](./codebuild/checkoutservice.yaml) | `src/checkoutservice` | arm64 | [저장소](./aws-ecr/checkoutservice.yaml) |
-| [currencyservice](./codebuild/currencyservice.yaml) | `src/currencyservice` | arm64 | [저장소](./aws-ecr/currencyservice.yaml) |
-| [emailservice](./codebuild/emailservice.yaml) | `src/emailservice` | arm64 | [저장소](./aws-ecr/emailservice.yaml) |
-| [frontend](./codebuild/frontend.yaml) | `src/frontend` | amd64 | [저장소](./aws-ecr/frontend.yaml) |
-| [loadgenerator](./codebuild/loadgenerator.yaml) | `src/loadgenerator` | arm64 | [저장소](./aws-ecr/loadgenerator.yaml) |
-| [paymentservice](./codebuild/paymentservice.yaml) | `src/paymentservice` | arm64 | [저장소](./aws-ecr/paymentservice.yaml) |
-| [productcatalogservice](./codebuild/productcatalogservice.yaml) | `src/productcatalogservice` | arm64 | [저장소](./aws-ecr/productcatalogservice.yaml) |
-| [recommendationservice](./codebuild/recommendationservice.yaml) | `src/recommendationservice` | arm64 | [저장소](./aws-ecr/recommendationservice.yaml) |
-| [shippingservice](./codebuild/shippingservice.yaml) | `src/shippingservice` | arm64 | [저장소](./aws-ecr/shippingservice.yaml) |
-| [shoppingassistantservice](./codebuild/shoppingassistantservice.yaml) | `src/shoppingassistantservice` | arm64 | [저장소](./aws-ecr/shoppingassistantservice.yaml) |
+| CodeBuild 설정 | Docker 빌드 경로 | 아키텍처 |
+| --- | --- | --- |
+| [adservice](./codebuild/adservice.yaml) | `src/adservice` | arm64 |
+| [cartservice](./codebuild/cartservice.yaml) | `src/cartservice/src` | arm64 |
+| [checkoutservice](./codebuild/checkoutservice.yaml) | `src/checkoutservice` | arm64 |
+| [currencyservice](./codebuild/currencyservice.yaml) | `src/currencyservice` | arm64 |
+| [emailservice](./codebuild/emailservice.yaml) | `src/emailservice` | arm64 |
+| [frontend](./codebuild/frontend.yaml) | `src/frontend` | amd64 |
+| [loadgenerator](./codebuild/loadgenerator.yaml) | `src/loadgenerator` | arm64 |
+| [paymentservice](./codebuild/paymentservice.yaml) | `src/paymentservice` | arm64 |
+| [productcatalogservice](./codebuild/productcatalogservice.yaml) | `src/productcatalogservice` | arm64 |
+| [recommendationservice](./codebuild/recommendationservice.yaml) | `src/recommendationservice` | arm64 |
+| [shippingservice](./codebuild/shippingservice.yaml) | `src/shippingservice` | arm64 |
+| [shoppingassistantservice](./codebuild/shoppingassistantservice.yaml) | `src/shoppingassistantservice` | arm64 |
 
 - **cartservice**는 `src/cartservice/` 전체의 변경을 감지하고 Dockerfile이 있는 `src/cartservice/src/`에서 빌드합니다.
 - **frontend**는 AMD64, 나머지 11개는 ARM64입니다. ARM64 전용 EKS 노드에 배포하려면 frontend의 빌드 환경을 ARM64로 바꾸고 이미지를 다시 빌드해야 합니다.
@@ -80,9 +79,11 @@ flowchart LR
 저장소 루트에서 `terraform/main-cicd`로 이동한 후 [입력 변수](./variables.tf)에 맞춰 `terraform.tfvars`를 준비합니다.
 
 ```hcl
-project_name = "k8s-aiops"
-env          = "dev"
-region       = "ap-northeast-2"
+project     = "k8s-aiops"
+env         = "dev"
+aws_region  = "ap-northeast-2"
+region_code = "ap2"
+account_id  = "123456789012" # 실제 AWS 계정 ID로 변경
 ```
 
 ### Terraform 상태와 백업
@@ -115,12 +116,12 @@ terraform output ecr_repository_urls
 | --- | --- |
 | `src/<서비스>/` 소스 또는 Dockerfile | `main`에 푸시하면 해당 웹훅이 빌드를 시작합니다. |
 | 프로젝트 YAML, 공통 Buildspec, ECR 설정 | `terraform plan` 검토 후 `terraform apply`로 반영합니다. |
-| 신규 서비스 | 아래 절차로 두 YAML을 추가하고 적용한 뒤 첫 빌드를 시작합니다. |
+| 신규 서비스 | 아래 절차로 서비스 YAML을 추가하고 적용한 뒤 첫 빌드를 시작합니다. |
 
 ### 서비스 추가 및 첫 빌드
 
-1. [adservice ECR 설정](./aws-ecr/adservice.yaml)을 `aws-ecr/<서비스명>.yaml`로 복사합니다. `create: true`, 저장소 이름, 태그를 확인합니다.
-2. [adservice 빌드 설정](./codebuild/adservice.yaml)을 `codebuild/<서비스명>.yaml`로 복사합니다. 프로젝트명, IAM 역할명, 상태 보고 이름, 태그, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`, `push_repository_key`를 새 서비스에 맞춥니다.
+1. 서비스 파일에서 `${Project}`는 `var.project`, `${Environment}`는 `var.env`로 치환됩니다. 태그 키는 `PROJECT`, `ENV`를 사용합니다.
+2. [adservice 빌드 설정](./codebuild/adservice.yaml)을 `codebuild/<서비스명>.yaml`로 복사합니다. 프로젝트명, IAM 역할명, 상태 보고 이름, 태그, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`를 새 서비스에 맞춥니다.
 3. 위 절차로 Terraform을 적용합니다. 프로젝트 생성만으로는 빌드가 시작되지 않습니다.
 4. 소스를 푸시하거나 AWS CLI로 빌드를 시작합니다. 아래 예시는 frontend를 수동으로 빌드하고 상태를 조회합니다.
 
@@ -133,7 +134,7 @@ aws codebuild batch-get-builds --ids "$build_id" --query 'builds[0].[buildStatus
 
 빌드 성공 후에는 `aws ecr describe-images --repository-name "$project"`로 태그와 다이제스트를 확인합니다.
 
-> **삭제 주의** — YAML 파일명은 Terraform 리소스 식별에 사용됩니다. 파일을 삭제하거나 이름을 바꾸면 리소스가 삭제 또는 교체될 수 있습니다. 기존 프로젝트의 `enabled`나 저장소의 `create`를 `false`로 바꾸는 경우에도 삭제 계획을 확인하세요.
+> **삭제 주의** — YAML 파일명은 Terraform 리소스 식별에 사용됩니다. 파일을 삭제하거나 이름을 바꾸면 리소스가 삭제 또는 교체될 수 있습니다. 프로젝트의 `enabled: false`는 ECR을 유지합니다. `ecr.create: false`는 기존 저장소 삭제를 계획합니다. 이미지가 남아 있으면 강제 삭제하지 않습니다.
 
 ## 선택 구성 · CodePipeline과 CodeDeploy를 통한 EC2 배포
 
