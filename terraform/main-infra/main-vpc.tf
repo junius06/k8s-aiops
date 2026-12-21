@@ -6,7 +6,7 @@ locals {
     trimsuffix(file, ".yaml") => yamldecode(templatefile("${path.module}/vpc/${file}", {
       env         = var.env
       project     = var.project
-      region_code = var.region_code
+      region_name = var.region_name
     }))
   }
 
@@ -18,7 +18,7 @@ module "vpc" {
 
   for_each = local.vpcs
 
-  region               = var.aws_region
+  region               = var.region
   vpc_name             = each.key
   vpc_cidr             = each.value.vpc_cidr
   enable_dns_support   = try(each.value.enable_dns_support, null) != null ? each.value.enable_dns_support : true

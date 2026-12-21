@@ -81,8 +81,8 @@ flowchart LR
 ```hcl
 project     = "k8s-aiops"
 env         = "dev"
-aws_region  = "ap-northeast-2"
-region_code = "ap2"
+region      = "ap-northeast-2"
+region_name = "ap2"
 account_id  = "123456789012" # 실제 AWS 계정 ID로 변경
 ```
 
@@ -120,7 +120,7 @@ terraform output ecr_repository_urls
 
 ### 서비스 추가 및 첫 빌드
 
-1. 서비스 파일에서 `${Project}`는 `var.project`, `${Environment}`는 `var.env`로 치환됩니다. 태그 키는 `PROJECT`, `ENV`를 사용합니다.
+1. CodeBuild, CodeDeploy, CodePipeline의 YAML에서는 [공통 변수](./locals.tf) `${project}`, `${env}`, `${region}`, `${region_name}`, `${account_id}`를 사용할 수 있습니다. [Provider](./providers.tf)가 `Project`, `Environment`, `RegionName`, `ManagedBy` 태그를 적용하므로 서비스 YAML에는 `Service` 등 개별 태그만 지정합니다. 공통 Buildspec은 셸 변수를 보존하기 위해 원문으로 읽습니다.
 2. [adservice 빌드 설정](./codebuild/adservice.yaml)을 `codebuild/<서비스명>.yaml`로 복사합니다. 프로젝트명, IAM 역할명, 상태 보고 이름, 태그, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`를 새 서비스에 맞춥니다.
 3. 위 절차로 Terraform을 적용합니다. 프로젝트 생성만으로는 빌드가 시작되지 않습니다.
 4. 소스를 푸시하거나 AWS CLI로 빌드를 시작합니다. 아래 예시는 frontend를 수동으로 빌드하고 상태를 조회합니다.

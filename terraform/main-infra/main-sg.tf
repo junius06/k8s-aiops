@@ -7,7 +7,7 @@ locals {
       sg_rules = csvdecode(templatefile("${path.module}/sg/${file}", {
         env         = var.env
         project     = var.project
-        region_code = var.region_code
+        region_name = var.region_name
       }))
     }
   }

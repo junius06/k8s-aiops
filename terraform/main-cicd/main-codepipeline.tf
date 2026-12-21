@@ -1,7 +1,7 @@
 locals {
   codepipelines = {
     for filename in fileset("${path.module}/codepipeline", "*.yaml") :
-    trimsuffix(filename, ".yaml") => yamldecode(file("${path.module}/codepipeline/${filename}"))
+    trimsuffix(filename, ".yaml") => yamldecode(templatefile("${path.module}/codepipeline/${filename}", local.template_vars))
   }
 }
 

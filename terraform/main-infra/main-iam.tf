@@ -5,8 +5,8 @@ locals {
     for file in local.iam_role_files : yamldecode(templatefile("${path.module}/iam/role/${file}", {
       env         = var.env
       project     = var.project
-      region_code = var.region_code
-      aws_region  = var.aws_region
+      region_name = var.region_name
+      region      = var.region
       account_id  = var.account_id
     }))
   ]

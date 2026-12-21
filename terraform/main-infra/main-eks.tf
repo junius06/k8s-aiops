@@ -5,7 +5,7 @@ locals {
     for file in local.eks_files : yamldecode(templatefile("${path.module}/eks/${file}", {
       env         = var.env
       project     = var.project
-      region_code = var.region_code
+      region_name = var.region_name
       account_id  = var.account_id
     }))
   ]

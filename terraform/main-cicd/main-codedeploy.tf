@@ -1,7 +1,7 @@
 locals {
   codedeploys = {
     for filename in fileset("${path.module}/codedeploy", "*.yaml") :
-    trimsuffix(filename, ".yaml") => yamldecode(file("${path.module}/codedeploy/${filename}"))
+    trimsuffix(filename, ".yaml") => yamldecode(templatefile("${path.module}/codedeploy/${filename}", local.template_vars))
   }
 }
 

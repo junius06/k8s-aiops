@@ -6,11 +6,7 @@ locals {
   }
   build_files = {
     for f in fileset("${path.module}/codebuild", "*.yaml") :
-    trimsuffix(f, ".yaml") => yamldecode(templatefile("${path.module}/codebuild/${f}", {
-      Project     = var.project
-      Environment = var.env
-      region      = var.aws_region
-    })) if f != "values.yaml"
+    trimsuffix(f, ".yaml") => yamldecode(templatefile("${path.module}/codebuild/${f}", local.template_vars)) if f != "values.yaml"
   }
   codebuilds = {
     for k, p in local.build_files : k => p

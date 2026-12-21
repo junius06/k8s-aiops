@@ -10,19 +10,17 @@ ecr:
   scan_on_push: true
 
 # 프로젝트 이름
-build_name: "${Project}-${Environment}-backend"
+build_name: "${project}-${env}-backend"
 
 # 프로젝트 유형
 project_type: "default_project" # default_project, runner_project
 
 # 추가 구성 (선택 사항)
-description: "CodeBuild project for ${Project} in ${Environment} environment"
+description: "CodeBuild project for ${project} in ${env} environment"
 public_build_access: false # true=활성화, false=비활성화
 build_badge: false # true=활성화, false=비활성화
 concurrent_build_limit: 1 # 동시 빌드 제한 수 / 0=제한 없음
 tags:
-  - { key: ENV, value: "${Environment}" }
-  - { key: PROJECT, value: "${Project}" }
   - { key: Service, value: "backend" }
 
 
@@ -43,10 +41,8 @@ sources:
       # "type: CODECONNECTIONS"일 때만 사용
       codeconnections:
         key: "github"
-        arn: "arn:aws:codeconnections:{REGION}:{ACCOUNT_ID}:connection/{CODECONNECTIONS_ARN}"
-        tags:
-          - { key: ENV, value: "${Environment}" }
-          - { key: PROJECT, value: "${Project}" }
+        # 이름 대신 ARN을 지정할 경우 마지막 부분을 실제 연결 ID로 변경하세요.
+        # arn: "arn:aws:codeconnections:${region}:${account_id}:connection/<connection-id>"
       # "type: SECRETS_MANAGER"일 때만 사용
       secrets_manager:
         key: "" # GitHub Access Token 저장된 Secrets Manager 이름 입력

@@ -1,4 +1,4 @@
-project_name: k8s-aiops
+project_name: "${project}"
 source:
   detect_changes: true
   # name, branch, connection_arn 생략 시 terraform.tfvars의 repository 사용

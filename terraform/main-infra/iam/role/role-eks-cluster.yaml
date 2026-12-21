@@ -1,7 +1,7 @@
 ##################################
 # IAM Role
 ##################################
-iam_role_name : "${env}-${project}-${region_code}-role-eks-cluster"
+iam_role_name : "${env}-${project}-${region_name}-role-eks-cluster"
 iam_instance_profile_role: "false"
 iam_assume_role_policy : {
     "Version": "2012-10-17",

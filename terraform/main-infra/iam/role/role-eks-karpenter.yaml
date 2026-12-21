@@ -1,7 +1,7 @@
 ##################################
 # IAM Role
 ##################################
-iam_role_name : "${env}-${project}-${region_code}-role-eks-karpenter"
+iam_role_name : "${env}-${project}-${region_name}-role-eks-karpenter"
 iam_instance_profile_role: "false"
 iam_assume_role_policy : {
     "Version": "2012-10-17",
@@ -26,8 +26,8 @@ iam_managed_policy: []
 # IAM Policy(Custom)
 ##################################
 iam_custom_policy:
-- iam_custom_policy_name        : "${env}-${project}-${region_code}-pol-eks-karpenter"
-  iam_custom_policy_description : "${env}-${project}-${region_code}-pol-eks-karpenter"
+- iam_custom_policy_name        : "${env}-${project}-${region_name}-pol-eks-karpenter"
+  iam_custom_policy_description : "${env}-${project}-${region_name}-pol-eks-karpenter"
   iam_custom_policy             : {
     "Version": "2012-10-17",
     "Statement": [
@@ -72,13 +72,13 @@ iam_custom_policy:
         {
             "Effect": "Allow",
             "Action": "iam:PassRole",
-            "Resource": "arn:aws:iam::${account_id}:role/${env}-${project}-${region_code}-role-eks-worker", # Worker 노드 룰 = EC2NodeClass 에 적용할 해당 부분 추가 필요 - 생성한 노드에 부착할 룰
+            "Resource": "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-worker", # Worker 노드 룰 = EC2NodeClass 에 적용할 해당 부분 추가 필요 - 생성한 노드에 부착할 룰
             "Sid": "PassNodeIAMRole"
         },
         {
             "Effect": "Allow",
             "Action": "eks:DescribeCluster",
-            "Resource": "arn:aws:eks:${aws_region}:${account_id}:cluster/${env}-${project}-${region_code}-eks-svc-cluster-01", # 해당 클러스터에만 적용
+            "Resource": "arn:aws:eks:${region}:${account_id}:cluster/${env}-${project}-${region_name}-eks-svc-cluster-01", # 해당 클러스터에만 적용
             "Sid": "EKSClusterEndpointLookup"
         }
     ]
