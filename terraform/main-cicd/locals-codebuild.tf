@@ -51,7 +51,7 @@ locals {
         security_group_ids = flatten([o.security_group])
       } : null
       file_systems = { for id, f in try(o.file_system, {}) : id => {
-        location      = "${f.id}.efs.${var.region}.amazonaws.com:/${trimprefix(try(f.directory_path, ""), "/")}"
+        location      = "${f.id}.efs.${var.aws_region}.amazonaws.com:/${trimprefix(try(f.directory_path, ""), "/")}"
         mount_point   = f.mount_point
         mount_options = try(coalesce(f.mount_option, ""), null)
       } if try(f.id != "", false) && local.codebuilds[k].computing == "ec2" }

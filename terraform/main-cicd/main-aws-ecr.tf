@@ -2,9 +2,9 @@ locals {
   ecr_specs = {
     for f in fileset("${path.module}/aws-ecr", "*.yaml") :
     trimsuffix(f, ".yaml") => yamldecode(templatefile("${path.module}/aws-ecr/${f}", {
-      project_name = var.project_name
-      env          = var.env
-      region       = var.region
+      Project     = var.project
+      Environment = var.env
+      region      = var.aws_region
     }))
   }
 }

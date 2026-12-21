@@ -4,10 +4,10 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Environment = var.env
-      Project     = var.project
-      RegionCode  = var.region_code
-      ManagedBy   = "Terraform"
+      ENV        = var.env
+      PROJECT    = var.project
+      RegionCode = var.region_code
+      ManagedBy  = "Terraform"
     }
   }
 }

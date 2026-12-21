@@ -4,19 +4,19 @@
 enabled: true
 
 # 프로젝트 이름
-build_name: "${PROJECT}-${ENV}-backend"
+build_name: "${Project}-${Environment}-backend"
 
 # 프로젝트 유형
 project_type: "default_project" # default_project, runner_project
 
 # 추가 구성 (선택 사항)
-description: "CodeBuild project for ${PROJECT} in ${ENV} environment"
+description: "CodeBuild project for ${Project} in ${Environment} environment"
 public_build_access: false # true=활성화, false=비활성화
 build_badge: false # true=활성화, false=비활성화
 concurrent_build_limit: 1 # 동시 빌드 제한 수 / 0=제한 없음
 tags:
-  - { key: ENV, value: "${ENV}" }
-  - { key: PROJECT, value: "${PROJECT}" }
+  - { key: ENV, value: "${Environment}" }
+  - { key: PROJECT, value: "${Project}" }
   - { key: Service, value: {SERVICE} }
 
 
@@ -39,8 +39,8 @@ sources:
         key: "github"
         arn: "arn:aws:codeconnections:{REGION}:{ACCOUNT_ID}:connection/{CODECONNECTIONS_ARN}"
         tags:
-          - { key: ENV, value: "${ENV}" }
-          - { key: PROJECT, value: "${PROJECT}" }
+          - { key: ENV, value: "${Environment}" }
+          - { key: PROJECT, value: "${Project}" }
       # "type: SECRETS_MANAGER"일 때만 사용
       secrets_manager:
         key: "" # GitHub Access Token 저장된 Secrets Manager 이름 입력

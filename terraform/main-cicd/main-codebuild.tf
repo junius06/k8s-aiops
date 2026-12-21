@@ -7,11 +7,9 @@ locals {
   build_files = {
     for f in fileset("${path.module}/codebuild", "*.yaml") :
     trimsuffix(f, ".yaml") => yamldecode(templatefile("${path.module}/codebuild/${f}", {
-      PROJECT      = var.project_name
-      ENV          = var.env
-      project_name = var.project_name
-      env          = var.env
-      region       = var.region
+      Project     = var.project
+      Environment = var.env
+      region      = var.aws_region
     })) if f != "values.yaml"
   }
   codebuilds = {
