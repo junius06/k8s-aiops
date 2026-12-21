@@ -1,7 +1,10 @@
-project_name: "${project}"
+enabled: true
+project_name: "${project}-${env}-release"
 source:
-  detect_changes: true
-  # name, branch, connection_arn 생략 시 terraform.tfvars의 repository 사용
-build: ec2-package
-deploy: deployspec
-execution_mode: SUPERSEDED
+  service: frontend # GitHub 연결과 저장소를 가져올 프로젝트
+  # 태그 전용 웹훅만 파이프라인을 시작합니다.
+execution_mode: QUEUED
+package:
+  name: "${project}-${env}-package"
+  image: aws/codebuild/standard:7.0
+  compute_type: BUILD_GENERAL1_SMALL

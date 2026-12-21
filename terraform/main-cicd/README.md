@@ -1,156 +1,79 @@
-# Online Boutique CI/CD
+# AWS CI/CD
 
-이 디렉터리는 [Online Boutique의 12개 서비스](../../src/README.md)를 빌드하는 Terraform 루트 모듈입니다. GitHub의 `main` 브랜치에 소스를 푸시하면 변경된 서비스의 CodeBuild 프로젝트가 Docker 이미지를 만들고 전용 ECR 저장소에 올립니다.
+[Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드합니다. **일반 main 푸시는 변경된 서비스만 빌드하고, 정식 Git 태그 푸시는 릴리스를 시작합니다.** 기본 설정은 S3 패키징까지이며, EKS 실행기를 활성화하면 승인 단계 없이 배포합니다.
 
-**현재 자동화 범위는 ECR 이미지 등록까지입니다.** EKS 배포는 포함하지 않습니다. CodePipeline과 CodeDeploy를 사용하는 EC2 배포 예제는 기본적으로 비활성화되어 있습니다.
+## 전체 CI/CD 동작 구조
+
+```mermaid
+flowchart TD
+    tf["terraform apply"] --> infra["CodeBuild, ECR, CodePipeline, CodeDeploy 구성"]
+    infra -->|신규 서비스 프로젝트| ci["서비스별 CodeBuild"]
+    main["main의 서비스 경로 변경"] --> ci
+    ci -->|빌드 UUID| ecr["서비스별 ECR"]
+    tag["Git 태그 0.1.0 이상"] --> trigger["태그 전용 CodeBuild"]
+    trigger --> pipeline["CodePipeline · 태그 커밋 소스"]
+    pipeline --> package["릴리스용 CodeBuild"]
+    package -->|같은 SHA로 빌드 요청| service["배포 대상 서비스별 CodeBuild"]
+    service -->|버전과 커밋 SHA| ecr
+    ecr -->|태그와 digest 확인| chart["배포용 Helm values.yaml 갱신"]
+    chart --> s3["S3 배포 패키지"]
+    s3 -->|실행기 활성화 시| deploy["CodeDeploy"]
+    deploy --> ec2["전용 EC2의 AppSpec과 Helm"]
+    ec2 --> eks["EKS"]
+```
 
 ## 디렉터리별 역할
 
-| 디렉터리 | 관리하는 설정 | Terraform 진입점 |
-| --- | --- | --- |
-| [codebuild/](./codebuild/) | GitHub 인증, 웹훅 필터, 빌드 환경, IAM 역할, 로그, 공통 Buildspec과 서비스별 ECR 저장소 | [main-codebuild.tf](./main-codebuild.tf), [main-aws-ecr.tf](./main-aws-ecr.tf) |
-| [codedeploy/](./codedeploy/) | EC2 배포 대상 태그, 배포 순서, 실패 시 자동 롤백 | [main-codedeploy.tf](./main-codedeploy.tf) |
-| [codepipeline/](./codepipeline/) | 소스 저장소와 브랜치, 빌드 프로젝트와 배포 그룹 연결, 파이프라인 실행 방식 | [main-codepipeline.tf](./main-codepipeline.tf) |
-
-## 현재 빌드 흐름
-
-```mermaid
-flowchart LR
-    push["GitHub main에 푸시"] --> hook{"서비스별 웹훅 필터"}
-    hook -->|"경로 일치"| build["CodeBuild"]
-    hook -->|"경로 불일치"| skip["해당 빌드 생략"]
-    conn["기존 CodeConnections"] -->|"GitHub 인증"| build
-    build --> docker["Docker 빌드 및 아키텍처 확인"]
-    docker -->|"커밋 SHA와 빌드 번호로 태그"| ecr["서비스별 ECR"]
-    build --> logs["CloudWatch Logs"]
-```
-
-예를 들어 `src/frontend/`와 `src/cartservice/`를 함께 수정하면 두 프로젝트가 독립적으로 실행됩니다. Terraform 파일만 수정한 커밋은 서비스 경로 필터에 걸리지 않습니다.
-
-### YAML과 AWS 리소스의 연결
-
-[frontend 프로젝트](./codebuild/frontend.yaml)를 예로 들면 각 설정의 역할은 다음과 같습니다.
-
-| 설정 | 동작 |
+| 설정 | 역할 |
 | --- | --- |
-| `credentials.codeconnections.key: k8s-aiops` | 해당 이름의 기존 GitHub 연결을 AWS에서 조회합니다. |
-| `buildspec: docker-build` | [공통 Buildspec](./codebuild/buildspec/docker-build.yaml)의 내용을 프로젝트에 전달합니다. |
-| `SOURCE_DIR=src/frontend` | Git 저장소 루트에서 Docker 빌드 컨텍스트를 찾습니다. |
-| `ecr.create: true` | `build_name`과 같은 이름의 ECR을 만들고 같은 파일 키로 연결합니다. CodeBuild에 해당 저장소의 푸시 권한과 `ECR_REPOSITORY_URI`를 전달합니다. |
+| [codebuild/](codebuild/) | 서비스별 프로젝트 12개와 웹훅, Docker 및 태그 트리거 빌드 명세 |
+| [codepipeline/](codepipeline/) | 태그 트리거와 패키징 전용 CodeBuild 2개, 파이프라인, S3 아티팩트 |
+| [codedeploy/](codedeploy/) | 앱, 배포 그룹, AppSpec, 선택적 EC2 실행기와 EKS 접근 권한 |
+| [helm-charts/](../../helm-charts/README.md) | 서비스별 독립 차트 13개, 공통 라이브러리와 배포 순서 |
 
-루트 모듈은 [빌드 환경과 아티팩트·캐시·로그](./locals-codebuild.tf) 설정을 변환해 [CodeBuild 자식 모듈](../modules/terraform-aws-global-codebuild/)에 전달합니다. [values.yaml](./codebuild/values.yaml)은 참고용 템플릿이므로 프로젝트 생성 대상에서 제외합니다.
+## 사전 준비 및 변수 설정
+- Terraform 1.10 이상, POSIX 셸, AWS CLI를 준비합니다. Terraform과 CLI는 같은 AWS 계정을 사용해야 하며, 최초 빌드 요청에는 `codebuild:StartBuild` 권한이 필요합니다.
+- 서울 리전의 기존 CodeConnections 연결 `k8s-aiops`가 GitHub 저장소에 접근할 수 있는지 확인합니다.
+- [Terraform 상태 저장소](versions.tf)는 `s3://k8s-aiops-terraform/main-cicd/terraform.tfstate`입니다. 배포 아티팩트 버킷과 별도로 관리합니다.
 
-### frontend 리소스 예시
-
-| 리소스 | 이름 |
-|---|---|
-| ECR | k8s-aiops-dev-frontend |
-| CodeBuild | k8s-aiops-dev-frontend |
-| IAM Role | k8s-aiops-dev-frontend-codebuild |
-| IAM Policy | ECR Push 및 GitHub 연결 권한 |
-| CloudWatch Logs | /aws/codebuild/k8s-aiops-dev-frontend |
-| GitHub Webhook | src/frontend/ 변경 감지 |
-
-## 서비스별 빌드 경로
-
-| CodeBuild 설정 | Docker 빌드 경로 | 아키텍처 |
-| --- | --- | --- |
-| [adservice](./codebuild/adservice.yaml) | `src/adservice` | arm64 |
-| [cartservice](./codebuild/cartservice.yaml) | `src/cartservice/src` | arm64 |
-| [checkoutservice](./codebuild/checkoutservice.yaml) | `src/checkoutservice` | arm64 |
-| [currencyservice](./codebuild/currencyservice.yaml) | `src/currencyservice` | arm64 |
-| [emailservice](./codebuild/emailservice.yaml) | `src/emailservice` | arm64 |
-| [frontend](./codebuild/frontend.yaml) | `src/frontend` | amd64 |
-| [loadgenerator](./codebuild/loadgenerator.yaml) | `src/loadgenerator` | arm64 |
-| [paymentservice](./codebuild/paymentservice.yaml) | `src/paymentservice` | arm64 |
-| [productcatalogservice](./codebuild/productcatalogservice.yaml) | `src/productcatalogservice` | arm64 |
-| [recommendationservice](./codebuild/recommendationservice.yaml) | `src/recommendationservice` | arm64 |
-| [shippingservice](./codebuild/shippingservice.yaml) | `src/shippingservice` | arm64 |
-| [shoppingassistantservice](./codebuild/shoppingassistantservice.yaml) | `src/shoppingassistantservice` | arm64 |
-
-- **cartservice**는 `src/cartservice/` 전체의 변경을 감지하고 Dockerfile이 있는 `src/cartservice/src/`에서 빌드합니다.
-- **frontend**는 AMD64, 나머지 11개는 ARM64입니다. ARM64 전용 EKS 노드에 배포하려면 frontend의 빌드 환경을 ARM64로 바꾸고 이미지를 다시 빌드해야 합니다.
-- 이미지 태그는 `<커밋 SHA>-<CodeBuild 빌드 번호>`입니다. ECR의 `IMMUTABLE` 설정으로 기존 태그를 덮어쓸 수 없습니다. 프로젝트를 재생성하면 빌드 번호가 다시 시작되므로 같은 커밋을 재빌드할 때 태그 충돌에 유의하세요.
-
-## Terraform 실행
-
-[버전 설정](./versions.tf)에 맞는 Terraform 1.10 이상과 AWS 자격 증명이 필요합니다. 현재 서비스는 서울 리전의 `k8s-aiops` CodeConnections를 사용합니다. 다른 계정에서 실행할 때는 연결이 GitHub 저장소에 접근할 수 있는지 확인하세요.
-
-저장소 루트에서 `terraform/main-cicd`로 이동한 후 [입력 변수](./variables.tf)에 맞춰 `terraform.tfvars`를 준비합니다.
+[입력 변수](variables.tf)에 맞춰 `terraform/main-cicd/terraform.tfvars`를 작성합니다. 예시의 계정 ID는 실제 값으로 교체하세요.
 
 ```hcl
 project     = "k8s-aiops"
-env         = "dev"
 region      = "ap-northeast-2"
 region_name = "ap2"
-account_id  = "123456789012" # 실제 AWS 계정 ID로 변경
+env         = "dev" # dev, stg, prd
+account_id  = "123456789012"
 ```
 
-### Terraform 상태와 백업
-
-기본 워크스페이스의 현재 상태는 [S3 백엔드](./versions.tf)의 `s3://k8s-aiops-terraform/main-cicd/terraform.tfstate`에 저장합니다. 상태가 갱신되면 이전 내용은 같은 키의 S3 객체 버전으로 남습니다. 별도의 `.backup` 객체를 생성하지 않습니다.
-
-- 새 작업 환경은 아래의 `terraform init`으로 기존 원격 상태에 연결합니다. 이전 로컬 상태를 다시 업로드하지 마세요.
-- S3 잠금 파일은 `main-cicd/terraform.tfstate.tflock`입니다. 실행 역할에 버킷 목록 조회, 상태 읽기·쓰기, 잠금 파일 읽기·쓰기·삭제 권한이 필요합니다.
-- 버킷은 main-infra와 공유합니다. 상태 경로가 만료되지 않도록 캐시 삭제 규칙은 캐시 전용 접두사로 한정하세요.
-- 복구가 필요하면 동시 작업을 중지하고 S3에서 해당 키의 버전 목록과 복구 시점을 확인하세요. 복구 전 현재 상태를 보존하고 복구 후에는 `terraform plan`으로 차이를 검토하세요.
-
+## Terraform 실행
 ```bash
-cd terraform/main-cicd
 terraform init
 terraform validate
+terraform test
 terraform plan
-```
-
-생성·교체·삭제 대상을 검토한 후 적용합니다.
-
-```bash
 terraform apply
-terraform output codebuild_project_name
-terraform output ecr_repository_urls
 ```
 
-### 언제 다시 적용해야 하나요?
-
-| 변경 사항 | 필요한 작업 |
-| --- | --- |
-| `src/<서비스>/` 소스 또는 Dockerfile | `main`에 푸시하면 해당 웹훅이 빌드를 시작합니다. |
-| 프로젝트 YAML, 공통 Buildspec, ECR 설정 | `terraform plan` 검토 후 `terraform apply`로 반영합니다. |
-| 신규 서비스 | 아래 절차로 서비스 YAML을 추가하고 적용한 뒤 첫 빌드를 시작합니다. |
-
-### 서비스 추가 및 첫 빌드
-
-1. CodeBuild, CodeDeploy, CodePipeline의 YAML에서는 [공통 변수](./locals.tf) `${project}`, `${env}`, `${region}`, `${region_name}`, `${account_id}`를 사용할 수 있습니다. [Provider](./providers.tf)가 `Project`, `Environment`, `RegionName`, `ManagedBy` 태그를 적용하므로 서비스 YAML에는 `Service` 등 개별 태그만 지정합니다. 공통 Buildspec은 셸 변수를 보존하기 위해 원문으로 읽습니다.
-2. [adservice 빌드 설정](./codebuild/adservice.yaml)을 `codebuild/<서비스명>.yaml`로 복사합니다. 프로젝트명, IAM 역할명, 상태 보고 이름, 태그, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`를 새 서비스에 맞춥니다.
-3. 위 절차로 Terraform을 적용합니다. 프로젝트 생성만으로는 빌드가 시작되지 않습니다.
-4. 소스를 푸시하거나 AWS CLI로 빌드를 시작합니다. 아래 예시는 frontend를 수동으로 빌드하고 상태를 조회합니다.
+CodeBuild만 선택적으로 변경할 때는 아래 두 범위 중 하나를 사용합니다. 관련 IAM 역할과 ECR 등 의존 리소스도 계획에 포함될 수 있습니다.
 
 ```bash
-export AWS_DEFAULT_REGION=ap-northeast-2
-project=k8s-aiops-dev-frontend
-build_id=$(aws codebuild start-build --project-name "$project" --query build.id --output text)
-aws codebuild batch-get-builds --ids "$build_id" --query 'builds[0].[buildStatus,logs.deepLink]'
+# 전체 서비스
+terraform plan -target=module.codebuild
+terraform apply -target=module.codebuild
+
+# frontend 빌드 프로젝트만 변경
+terraform plan -target='module.codebuild["frontend"]'
+terraform apply -target='module.codebuild["frontend"]'
 ```
 
-빌드 성공 후에는 `aws ecr describe-images --repository-name "$project"`로 태그와 다이제스트를 확인합니다.
+## 자동 빌드와 서비스 추가
+- **최초 빌드** — `auto_build.on_create: true`이면 프로젝트 생성·교체 시 빌드를 요청합니다. 기존 프로젝트의 설정 변경이나 단순 재적용으로는 시작하지 않습니다. `apply`는 빌드 완료를 기다리지 않습니다.
+- **후속 빌드** — `main`에 `src/frontend/`만 변경해 푸시하면 frontend만 빌드합니다. [공통 Buildspec](codebuild/buildspec/docker-build.yaml)은 빌드 UUID를 태그로 사용해 ECR에 푸시합니다.
+- **Git 태그** — 태그 전용 웹훅이 정식 버전과 커밋 SHA를 전달합니다. [배포 절차와 기존 0.1.0 실행법](codedeploy/README.md)을 확인하세요.
+- **서비스 추가** — [frontend.yaml](codebuild/frontend.yaml)을 `codebuild/<서비스명>.yaml`로 복사합니다. 프로젝트명, 역할명, 태그, 상태 보고 이름, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`을 수정한 후 계획을 검토하고 적용합니다. [values.yaml](codebuild/values.yaml)은 참고용입니다.
 
-> **삭제 주의** — YAML 파일명은 Terraform 리소스 식별에 사용됩니다. 파일을 삭제하거나 이름을 바꾸면 리소스가 삭제 또는 교체될 수 있습니다. 프로젝트의 `enabled: false`는 ECR을 유지합니다. `ecr.create: false`는 기존 저장소 삭제를 계획합니다. 이미지가 남아 있으면 강제 삭제하지 않습니다.
-
-## 선택 구성 · CodePipeline과 CodeDeploy를 통한 EC2 배포
-
-```mermaid
-flowchart LR
-    git["GitHub"] -->|"CodeConnections"| source
-    subgraph pipeline["CodePipeline"]
-        source["Source"] --> package["CodeBuild 패키징"] --> deploy["CodeDeploy"]
-    end
-    package -->|"배포 파일 저장"| s3["S3 아티팩트 버킷"]
-    s3 -->|"배포 파일 조회"| deploy
-    deploy -->|"태그로 대상 선택"| ec2["기존 EC2 인스턴스"]
-```
-
-기본값인 `repository = null`에서는 CodePipeline과 CodeDeploy를 생성하지 않습니다. 이 경로를 활성화하려면 먼저 다음 항목을 준비하세요.
-
-1. [pipeline.yaml](./codepipeline/pipeline.yaml)의 `build: ec2-package`가 참조하는 **`codebuild/ec2-package.yaml`은 현재 없습니다.** 소스와 아티팩트 유형이 모두 `CODEPIPELINE`인 프로젝트와 별도 패키징 Buildspec을 추가하거나 유효한 프로젝트 키를 지정해야 합니다. 현재 Docker 이미지 푸시용 Buildspec은 배포 패키지를 만들지 않습니다.
-2. 배포 패키지 최상위에 `appspec.yml`을 포함합니다. [deployspec.yaml](./codedeploy/deployspec.yaml)은 배포 그룹 설정입니다. 기본 태그는 `CodeDeploy=k8s-aiops`이며 한 번에 한 대씩 배포합니다. 대상 EC2에는 CodeDeploy 에이전트와 S3 읽기 권한이 필요합니다.
-3. `terraform.tfvars`의 `repository` 객체에 `name`, `branch`, `connection_arn`을 설정하고 계획을 검토합니다. 연결과 패키징 설정이 준비되면 파이프라인이 소스, 빌드, 배포 단계를 실행합니다.
+## 배포 및 삭제 시 주의사항
+- [CodePipeline](codepipeline/pipeline.yaml)은 기본적으로 frontend와 같은 GitHub 연결을 사용합니다. 모든 릴리스 대상이 같은 저장소의 커밋을 조회할 수 있어야 합니다.
+- [배포 목록](../../helm-charts/releases.yaml)에 포함한 서비스만 배포합니다. 기본값은 ECR 서비스 10개와 외부 Redis입니다. Git 태그를 생성하기 전에 차트와 배포 훅을 커밋하세요.
+- **삭제 전** `terraform plan -destroy`로 범위를 확인합니다. ECR 이미지나 S3 아티팩트 버킷의 객체 버전·삭제 마커가 남아 있으면 `terraform destroy`가 실패할 수 있습니다. 필요한 데이터의 보존 여부를 먼저 확인하세요.

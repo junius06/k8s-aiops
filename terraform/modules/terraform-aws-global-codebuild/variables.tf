@@ -3,6 +3,9 @@ variable "artifact_bucket_name" { type = string }
 
 variable "project" {
   type = object({
+    auto_build = optional(object({
+      on_create = optional(bool, false)
+    }), {})
     build_name             = string
     project_type           = optional(string, "default_project")
     description            = optional(string)
@@ -139,5 +142,14 @@ variable "project" {
 
 variable "push_repository" {
   type    = object({ arn = string, url = string })
+  default = null
+}
+
+variable "pipeline_start_arn" {
+  type    = string
+  default = null
+}
+variable "release_permissions" {
+  type    = object({ projects = list(string), repositories = list(string) })
   default = null
 }

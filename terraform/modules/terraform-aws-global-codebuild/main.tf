@@ -48,7 +48,33 @@ resource "aws_codebuild_project" "this" {
   source_version         = local.primary.source_version
   depends_on             = [aws_iam_role_policy.this]
 
+  # 프로젝트 자체의 생성 시점에만 실행한다. 기존 프로젝트에 옵션을 추가해도 실행하지 않는다.
+  provisioner "local-exec" {
+    when = create
+    environment = {
+      START_ON_CREATE = tostring(local.p.auto_build.on_create)
+      PROJECT_NAME    = self.name
+      PROJECT_REGION  = split(":", self.arn)[3]
+      PROJECT_ACCOUNT = split(":", self.arn)[4]
+    }
+    command = <<-SH
+      set -eu
+      if [ "$START_ON_CREATE" = true ]; then
+        account=$(aws sts get-caller-identity --region "$PROJECT_REGION" --query Account --output text)
+        if [ "$account" != "$PROJECT_ACCOUNT" ]; then
+          echo "AWS CLI account does not match the CodeBuild project account" >&2
+          exit 1
+        fi
+        aws codebuild start-build --region "$PROJECT_REGION" --project-name "$PROJECT_NAME" --query build.id --output text
+      fi
+    SH
+  }
+
   lifecycle {
+    precondition {
+      condition     = !local.p.auto_build.on_create || (!local.pipeline && local.p.project_type == "default_project" && try(local.hook.build_type, "single") != "batch")
+      error_message = "초기 자동 빌드는 CodePipeline 소스, 러너 및 배치 프로젝트에서 사용할 수 없습니다."
+    }
     precondition {
       condition     = local.lambda ? true : try(length(trimspace(local.p.ec2.image)) > 0 && contains(["on_demand", "reserved"], local.p.ec2.capacity) && (local.p.ec2.capacity != "reserved" || local.p.ec2.fleet_arn != null), false)
       error_message = "EC2 이미지와 용량 유형을 확인하세요. reserved에는 fleet_arn이 필요합니다."

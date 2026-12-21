@@ -1,9 +1,3 @@
-data "aws_partition" "current" {}
-
-data "aws_caller_identity" "current" {}
-
-data "aws_region" "current" {}
-
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -32,15 +26,15 @@ data "aws_iam_policy_document" "permissions" {
     resources = [var.build_project_arn]
   }
   statement {
-    actions   = ["codedeploy:GetApplication", "codedeploy:GetApplicationRevision", "codedeploy:RegisterApplicationRevision"]
+    actions   = ["codedeploy:GetApplication", "codedeploy:ListDeploymentGroups", "codedeploy:GetApplicationRevision", "codedeploy:RegisterApplicationRevision"]
     resources = [var.deploy_app_arn]
   }
   statement {
-    actions   = ["codedeploy:CreateDeployment", "codedeploy:GetDeploymentGroup"]
+    actions   = ["codedeploy:CreateDeployment", "codedeploy:ListDeployments", "codedeploy:GetDeploymentGroup"]
     resources = [var.deploy_group_arn]
   }
   statement {
-    actions   = ["codedeploy:GetDeployment", "codedeploy:GetDeploymentConfig"]
+    actions   = ["codedeploy:GetDeployment", "codedeploy:GetDeploymentConfig", "codedeploy:ListDeploymentConfigs"]
     resources = ["*"]
   }
 }

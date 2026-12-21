@@ -2,6 +2,9 @@
 # 프로젝트 구성
 ##############################
 enabled: true
+# 프로젝트 생성 시 한 번만 빌드합니다. 이후 빌드는 webhook에서 관리합니다.
+auto_build:
+  on_create: true
 
 # 빌드 결과를 저장할 ECR. 저장소 이름은 build_name과 동일합니다.
 ecr:

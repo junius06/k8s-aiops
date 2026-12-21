@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd /var/tmp
+dnf install -y ruby wget
+pkg=helm-${helm}-linux-amd64.tar.gz
+curl --retry 5 -fsSLO "https://get.helm.sh/$pkg"
+curl --retry 5 -fsSLO "https://get.helm.sh/$pkg.sha256sum"
+sha256sum -c "$pkg.sha256sum"
+tar -xzf "$pkg" linux-amd64/helm
+install -m 755 linux-amd64/helm /usr/local/bin/helm
+curl --retry 5 -fsSL https://aws-codedeploy-${region}.s3.${region}.amazonaws.com/latest/install -o install
+chmod +x install
+./install auto
+systemctl enable --now codedeploy-agent

@@ -4,8 +4,28 @@ phases:
     commands:
       - |
         set -eu
+        version="${RELEASE_VERSION:-}"
+        if [ -n "$version" ]; then
+          test "$CODEBUILD_RESOLVED_SOURCE_VERSION" = "$RELEASE_COMMIT"
+          printf '%s\n' "$version" | grep -Eq '^(0[.][1-9][0-9]*|[1-9][0-9]*[.](0|[1-9][0-9]*))[.](0|[1-9][0-9]*)$'
+          printf '%s\n' "$CODEBUILD_RESOLVED_SOURCE_VERSION" | grep -Eq '^[0-9a-f]{40}$'
+        fi
         context="$CODEBUILD_SRC_DIR/$SOURCE_DIR"
         test -s "$context/Dockerfile"
+        arch="${TARGET_ARCH:-$(docker version --format '{{.Server.Arch}}')}"
         image="$SERVICE_NAME:$CODEBUILD_BUILD_NUMBER"
-        DOCKER_BUILDKIT=1 docker build --tag "$image" "$context"
-        docker image inspect --format '{{.Id}}' "$image"
+        DOCKER_BUILDKIT=1 docker build --platform "linux/$arch" \
+          --build-arg BUILDPLATFORM="linux/$arch" --build-arg TARGETPLATFORM="linux/$arch" \
+          --build-arg TARGETARCH="$arch" --tag "$image" "$context"
+        test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
+        if [ -n "${ECR_REPOSITORY_URI:-}" ]; then
+          registry="${ECR_REPOSITORY_URI%%/*}"
+          aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$registry"
+          tag="${CODEBUILD_BUILD_ID##*:}"
+          if [ -n "$version" ]; then
+            tag="$version-$CODEBUILD_RESOLVED_SOURCE_VERSION"
+          fi
+          target="$ECR_REPOSITORY_URI:$tag"
+          docker tag "$image" "$target"
+          docker push "$target"
+        fi

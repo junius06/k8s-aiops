@@ -8,7 +8,7 @@ output "codebuild_project_name" {
   value = { for key, item in module.codebuild : key => item.name }
 }
 output "codedeploy_application_name" {
-  value = { for key, item in module.codedeploy : key => item.app_name }
+  value = { eks = module.eks_release[0].application }
 }
 output "repository_url" {
   value = var.repository == null ? null : coalesce(var.repository.url, "https://github.com/${var.repository.name}.git")

@@ -51,12 +51,6 @@ variable "account_id" {
   }
 }
 
-variable "tags" {
-  type    = map(string)
-  default = {}
-}
-
-
 #########################################
 # main-cicd 모듈 변수
 #########################################
@@ -75,14 +69,6 @@ variable "repository" {
 }
 
 variable "artifact_bucket_name" {
-  type    = string
-  default = null
-}
-variable "deployment_tag_key" {
-  type    = string
-  default = "CodeDeploy"
-}
-variable "deployment_tag_value" {
   type    = string
   default = null
 }

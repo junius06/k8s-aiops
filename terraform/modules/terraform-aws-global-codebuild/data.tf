@@ -59,4 +59,26 @@ data "aws_iam_policy_document" "permissions" {
       resources = local.connections
     }
   }
+
+  dynamic "statement" {
+    for_each = var.pipeline_start_arn[*]
+    content {
+      actions   = ["codepipeline:StartPipelineExecution"]
+      resources = [statement.value]
+    }
+  }
+  dynamic "statement" {
+    for_each = var.release_permissions[*]
+    content {
+      actions   = ["codebuild:StartBuild", "codebuild:BatchGetBuilds"]
+      resources = statement.value.projects
+    }
+  }
+  dynamic "statement" {
+    for_each = var.release_permissions[*]
+    content {
+      actions   = ["ecr:BatchGetImage", "ecr:PutImage"]
+      resources = statement.value.repositories
+    }
+  }
 }

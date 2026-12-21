@@ -1,5 +1,7 @@
 # Online Boutique 중 frontend만 빌드합니다.
 enabled: true
+auto_build:
+  on_create: true
 build_name: "${project}-${env}-frontend"
 project_type: default_project
 description: "Build the Online Boutique frontend image for ${env}"
@@ -48,7 +50,7 @@ ec2:
     execution_mode: container
     operation_system: amazon_linux
     runtime: standard
-    image: aws/codebuild/amazonlinux-x86_64-standard:6.0
+    image: aws/codebuild/amazonlinux-aarch64-standard:3.0
     image_version: latest
     gpu_enhanced_system: false
 
@@ -67,6 +69,7 @@ additional_options:
   environment_variables:
     - { name: SERVICE_NAME, value: frontend, type: PLAINTEXT }
     - { name: SOURCE_DIR, value: src/frontend, type: PLAINTEXT }
+    - { name: TARGET_ARCH, value: arm64, type: PLAINTEXT }
 
 ecr:
   create: true
