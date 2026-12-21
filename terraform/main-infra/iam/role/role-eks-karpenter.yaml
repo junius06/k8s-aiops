@@ -49,7 +49,7 @@ iam_custom_policy:
                 "ec2:CreateLaunchTemplate",
                 "ec2:CreateFleet",
                 "ec2:DescribeSpotPriceHistory", # 컨트롤러 에러 발생으로 추가
-                # "pricing:GetProducts" # spot 사용 시 필요
+                # "pricing:Getproducts" # spot 사용 시 필요
             ],
             "Effect": "Allow",
             "Resource": "*",
