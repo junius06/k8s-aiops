@@ -14,13 +14,13 @@ terraform test
 terraform plan
 ```
 
-계획을 검토한 뒤 `terraform apply`를 실행합니다. 새 서비스 프로젝트는 최초 빌드를 요청하지만 기존 프로젝트의 설정만 변경하면 빌드를 시작하지 않습니다.
+계획을 검토한 뒤 `terraform apply`를 실행합니다. 첫 전체 적용은 기존 서비스 프로젝트에도 0.1.0 릴리스를 한 번 요청합니다. 이후 정식 Git 태그로 릴리스를 시작합니다.
 
 ## 빌드와 배포
 
 - [서비스별 CodeBuild](terraform/main-cicd/codebuild/frontend.yaml)는 main에 푸시된 변경 경로를 기준으로 ARM64 이미지를 빌드합니다.
 - 정식 Git 태그를 푸시하면 [CodePipeline](terraform/main-cicd/codepipeline/pipeline.yaml)이 같은 커밋의 앱과 [Helm 차트](helm-charts/README.md)를 묶어 릴리스합니다.
-- [CodeDeploy의 EKS 실행기](terraform/main-cicd/codedeploy/README.md)를 활성화하면 EC2에서 Helm으로 자동 배포합니다. 기본 설정은 S3 패키징까지입니다.
+- [CodeDeploy의 EKS 실행기](terraform/main-cicd/codedeploy/README.md)를 활성화하면 EC2에서 Helm으로 자동 배포합니다. 기본 설정은 적용 시 대상 EKS를 조회합니다. 클러스터가 없으면 S3 패키징까지 진행합니다.
 
 ## CodeBuild 프로젝트 추가
 
