@@ -1,0 +1,20 @@
+image:
+  source: ecr
+  repository: ''
+  tag: ''
+  digest: ''
+replicas: 1
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+env:
+  FRONTEND_ADDR: frontend:80
+  USERS: '5'
+  RATE: '1'

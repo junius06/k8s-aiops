@@ -1,0 +1,15 @@
+# 배포 순서. 제외한 서비스의 기존 Helm 릴리스는 삭제하지 않습니다.
+services:
+  - redis-cart
+  - cartservice
+  - adservice
+  - currencyservice
+  - shippingservice
+  - emailservice
+  - paymentservice
+  - productcatalogservice
+  - recommendationservice
+  - checkoutservice
+  - frontend
+  # - shoppingassistantservice
+  # - loadgenerator

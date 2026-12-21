@@ -1,0 +1,24 @@
+image:
+  source: ecr
+  repository: ''
+  tag: ''
+  digest: ''
+replicas: 1
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+port: 5050
+env:
+  SHIPPING_SERVICE_ADDR: shippingservice:50051
+  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice:3550
+  CART_SERVICE_ADDR: cartservice:7070
+  CURRENCY_SERVICE_ADDR: currencyservice:7000
+  EMAIL_SERVICE_ADDR: emailservice:5000
+  PAYMENT_SERVICE_ADDR: paymentservice:50051

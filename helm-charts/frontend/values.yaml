@@ -1,0 +1,28 @@
+image:
+  source: ecr
+  repository: ''
+  tag: ''
+  digest: ''
+replicas: 1
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+port: 8080
+servicePort: 80
+type: ClusterIP
+env:
+  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice:3550
+  CURRENCY_SERVICE_ADDR: currencyservice:7000
+  CART_SERVICE_ADDR: cartservice:7070
+  RECOMMENDATION_SERVICE_ADDR: recommendationservice:8080
+  CHECKOUT_SERVICE_ADDR: checkoutservice:5050
+  SHIPPING_SERVICE_ADDR: shippingservice:50051
+  AD_SERVICE_ADDR: adservice:9555
+  SHOPPING_ASSISTANT_SERVICE_ADDR: shoppingassistantservice:8080

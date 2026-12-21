@@ -1,0 +1,19 @@
+image:
+  source: ecr
+  repository: ''
+  tag: ''
+  digest: ''
+replicas: 1
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+port: 7070
+env:
+  REDIS_ADDR: redis-cart:6379

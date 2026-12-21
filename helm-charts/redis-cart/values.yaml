@@ -1,0 +1,18 @@
+image:
+  source: external
+  repository: redis
+  tag: 7.4-alpine
+  digest: ''
+replicas: 1
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+runAsUser: 999
+port: 6379
