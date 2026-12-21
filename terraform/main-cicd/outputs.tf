@@ -13,3 +13,10 @@ output "codedeploy_application_name" {
 output "repository_url" {
   value = var.repository == null ? null : coalesce(var.repository.url, "https://github.com/${var.repository.name}.git")
 }
+
+output "eks_deployment" {
+  value = {
+    cluster = local.release.eks.cluster
+    enabled = local.release.enabled
+  }
+}

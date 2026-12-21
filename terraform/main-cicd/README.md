@@ -1,26 +1,60 @@
 # AWS CI/CD
 
-[Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드합니다. **일반 main 푸시는 변경된 서비스만 빌드하고, 정식 Git 태그 푸시는 릴리스를 시작합니다.** 기본 설정은 S3 패키징까지이며, EKS 실행기를 활성화하면 승인 단계 없이 배포합니다.
+[Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드하고 Git 태그로 릴리스합니다. **첫 전체 `terraform apply`가 0.1.0 릴리스를 한 번 시작합니다.** [CodeDeploy 설정](codedeploy/values.yaml)의 기본값 `enabled: auto`는 적용 시 대상 EKS를 조회합니다. 클러스터가 있으면 승인 없이 배포하고, 없으면 S3 패키징까지 진행합니다.
 
 ## 전체 CI/CD 동작 구조
 
+| 시작 조건 | 실행 범위 | 결과 |
+| --- | --- | --- |
+| 첫 전체 `terraform apply` | 인프라 구성 후 `initial_release`로 파이프라인 실행 | 0.1.0 빌드 → ECR → Helm 패키징 → EKS 연결 시 배포 |
+| GitHub `main` 푸시 | 웹훅의 서비스 경로 필터와 일치하는 프로젝트만 빌드 | 변경된 서비스의 이미지를 ECR에 저장 |
+| 정식 Git 태그 푸시 | [배포 목록](../../helm-charts/releases.yaml)에 지정한 서비스로 CodePipeline 실행 | S3 패키지 생성 후 배포 활성화 시 EKS 갱신 |
+
 ```mermaid
 flowchart TD
-    tf["terraform apply"] --> infra["CodeBuild, ECR, CodePipeline, CodeDeploy 구성"]
-    infra -->|신규 서비스 프로젝트| ci["서비스별 CodeBuild"]
-    main["main의 서비스 경로 변경"] --> ci
-    ci -->|빌드 UUID| ecr["서비스별 ECR"]
-    tag["Git 태그 0.1.0 이상"] --> trigger["태그 전용 CodeBuild"]
-    trigger --> pipeline["CodePipeline · 태그 커밋 소스"]
-    pipeline --> package["릴리스용 CodeBuild"]
-    package -->|같은 SHA로 빌드 요청| service["배포 대상 서비스별 CodeBuild"]
-    service -->|버전과 커밋 SHA| ecr
-    ecr -->|태그와 digest 확인| chart["배포용 Helm values.yaml 갱신"]
-    chart --> s3["S3 배포 패키지"]
-    s3 -->|실행기 활성화 시| deploy["CodeDeploy"]
-    deploy --> ec2["전용 EC2의 AppSpec과 Helm"]
-    ec2 --> eks["EKS"]
+    subgraph CI["최초 빌드와 일반 푸시"]
+        create["Terraform 서비스 프로젝트 생성·교체"] -->|on_create 활성화| build["서비스별 CodeBuild"]
+        push["main 푸시"] -->|서비스 경로 일치| build
+        build --> uuid["ECR · 빌드 UUID 태그"]
+    end
+
+    subgraph Release["Git 태그 릴리스"]
+        tag["정식 Git 태그 푸시"] --> trigger["태그 전용 CodeBuild"]
+        first["최초 전체 terraform apply · 0.1.0"] --> source
+        trigger --> source["CodePipeline Source"]
+        source --> package["패키징 CodeBuild · releases.yaml 확인"]
+        package -->|동일 커밋 SHA| services["대상 서비스별 CodeBuild"]
+        services --> ecr["ECR · 버전-SHA 이미지"]
+        ecr --> verify["전체 성공 확인 및 버전 태그 등록"]
+        verify --> chart["서비스별 Helm 차트에 버전과 digest 반영"]
+        chart --> s3["S3 배포 패키지 · 기본 종료 지점"]
+    end
+
+    subgraph Deploy["EKS 배포 활성화 시"]
+        deploy["CodeDeploy"] --> runner["전용 EC2 · AppSpec 훅 실행"]
+        runner --> helm["전체 차트 검증 후 서비스별 Helm 배포"]
+        helm --> eks["EKS 워크로드 갱신"]
+    end
+    s3 -->|배포 활성화| deploy
+    ecr -.->|digest로 이미지 Pull| eks
 ```
+
+### 최초 빌드와 일반 푸시
+
+- [initial_release](codepipeline/pipeline.yaml)는 최초 실행을 Terraform 상태에 기록합니다. 기존 프로젝트도 배포 목록에 있으면 빌드하며, 재적용만으로 과거 버전을 다시 실행하지 않습니다. 대상 10개 프로젝트의 개별 `on_create`는 중복 빌드를 막기 위해 꺼 두었습니다. `-target=module.codebuild`로는 첫 릴리스가 시작되지 않습니다.
+- `apply`는 실행 ID를 출력하고 빌드·배포 완료를 기다리지 않습니다. 요청 이후의 실패는 CodePipeline에서 확인하고 해당 실행을 재시도하세요. `initial_release`를 끈 뒤 다시 켜거나 Terraform 상태를 제거하면 첫 실행이 다시 요청될 수 있습니다.
+- `terraform output -json eks_deployment`로 대상 클러스터와 배포 활성화 여부를 확인합니다. 나중에 클러스터를 만들었다면 이 디렉터리에서 다시 적용한 뒤 새 태그를 푸시하세요. 적용 전에는 클러스터가 생겨도 배포 단계가 추가되지 않습니다.
+
+예를 들어 `main`에 `src/frontend/`만 변경해 푸시하면 [frontend 웹훅](codebuild/frontend.yaml)만 동작합니다. [공통 Buildspec](codebuild/buildspec/docker-build.yaml)이 Docker 이미지를 빌드하고 ARM64 여부를 확인한 뒤 ECR에 올립니다. **일반 이미지 푸시로는 배포가 시작되지 않습니다.**
+
+### Git 태그부터 EKS 배포까지
+
+1. **릴리스 시작** — [태그 전용 CodeBuild](codebuild/buildspec/release-trigger.yaml)가 `0.1.0` 이상의 정식 버전과 커밋 SHA를 전달합니다. [CodePipeline](codepipeline/pipeline.yaml)은 `QUEUED` 모드로 실행하며 해당 커밋에서 소스와 차트를 가져옵니다.
+2. **이미지 빌드** — [패키징 스크립트](codepipeline/package.py)가 배포 목록의 ECR 서비스만 같은 SHA로 빌드합니다. 기본 대상은 앱 10개와 외부 Redis입니다. Redis는 빌드를 생략하고, 재시도 시 이미 존재하는 `버전-SHA` 이미지는 재사용합니다.
+3. **버전 확정과 패키징** — 모든 대상 이미지가 준비되면 ECR에 `0.1.1` 같은 버전 태그를 추가합니다. 배포용 `charts/<서비스명>/values.yaml`에 이미지 주소, 태그, digest를 기록하고 차트, AppSpec, 배포 스크립트, 대상 정보와 배포 순서를 S3에 저장합니다. Git 원본에는 자동 커밋하지 않습니다.
+4. **배포** — 실행기가 활성화되면 CodeDeploy가 전용 EC2에서 [AppSpec](codedeploy/appspec.yml)을 통해 [deploy.sh](codedeploy/deploy.sh)를 실행합니다. 전체 차트를 먼저 검증한 뒤 배포 목록 순서대로 각 서비스에 `helm upgrade --install`을 실행합니다.
+
+빌드 실패나 이미지 버전 충돌이 발생하면 패키징이 중단됩니다. 배포 중 Helm의 `--atomic`은 개별 릴리스에 적용되므로 앞서 성공한 서비스의 상태도 확인하세요. 목록에서 제외한 기존 릴리스는 자동 삭제되지 않습니다.
 
 ## 디렉터리별 역할
 
@@ -32,7 +66,7 @@ flowchart TD
 | [helm-charts/](../../helm-charts/README.md) | 서비스별 독립 차트 13개, 공통 라이브러리와 배포 순서 |
 
 ## 사전 준비 및 변수 설정
-- Terraform 1.10 이상, POSIX 셸, AWS CLI를 준비합니다. Terraform과 CLI는 같은 AWS 계정을 사용해야 하며, 최초 빌드 요청에는 `codebuild:StartBuild` 권한이 필요합니다.
+- Terraform 1.10 이상, POSIX 셸, AWS CLI를 준비합니다. Terraform과 CLI는 같은 AWS 계정을 사용해야 하며, 실행 주체에 `eks:ListClusters`, `codepipeline:StartPipelineExecution`, 개별 프로젝트 최초 빌드용 `codebuild:StartBuild` 권한이 필요합니다. Linux 환경에서 `sha256sum`을 사용합니다.
 - 서울 리전의 기존 CodeConnections 연결 `k8s-aiops`가 GitHub 저장소에 접근할 수 있는지 확인합니다.
 - [Terraform 상태 저장소](versions.tf)는 `s3://k8s-aiops-terraform/main-cicd/terraform.tfstate`입니다. 배포 아티팩트 버킷과 별도로 관리합니다.
 
@@ -47,7 +81,11 @@ account_id  = "123456789012"
 ```
 
 ## Terraform 실행
+
+저장소 루트에서 시작합니다.
+
 ```bash
+cd terraform/main-cicd
 terraform init
 terraform validate
 terraform test
@@ -67,13 +105,17 @@ terraform plan -target='module.codebuild["frontend"]'
 terraform apply -target='module.codebuild["frontend"]'
 ```
 
-## 자동 빌드와 서비스 추가
-- **최초 빌드** — `auto_build.on_create: true`이면 프로젝트 생성·교체 시 빌드를 요청합니다. 기존 프로젝트의 설정 변경이나 단순 재적용으로는 시작하지 않습니다. `apply`는 빌드 완료를 기다리지 않습니다.
-- **후속 빌드** — `main`에 `src/frontend/`만 변경해 푸시하면 frontend만 빌드합니다. [공통 Buildspec](codebuild/buildspec/docker-build.yaml)은 빌드 UUID를 태그로 사용해 ECR에 푸시합니다.
-- **Git 태그** — 태그 전용 웹훅이 정식 버전과 커밋 SHA를 전달합니다. [배포 절차와 기존 0.1.0 실행법](codedeploy/README.md)을 확인하세요.
-- **서비스 추가** — [frontend.yaml](codebuild/frontend.yaml)을 `codebuild/<서비스명>.yaml`로 복사합니다. 프로젝트명, 역할명, 태그, 상태 보고 이름, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`을 수정한 후 계획을 검토하고 적용합니다. [values.yaml](codebuild/values.yaml)은 참고용입니다.
+## 서비스 추가와 릴리스
 
-## 배포 및 삭제 시 주의사항
-- [CodePipeline](codepipeline/pipeline.yaml)은 기본적으로 frontend와 같은 GitHub 연결을 사용합니다. 모든 릴리스 대상이 같은 저장소의 커밋을 조회할 수 있어야 합니다.
-- [배포 목록](../../helm-charts/releases.yaml)에 포함한 서비스만 배포합니다. 기본값은 ECR 서비스 10개와 외부 Redis입니다. Git 태그를 생성하기 전에 차트와 배포 훅을 커밋하세요.
-- **삭제 전** `terraform plan -destroy`로 범위를 확인합니다. ECR 이미지나 S3 아티팩트 버킷의 객체 버전·삭제 마커가 남아 있으면 `terraform destroy`가 실패할 수 있습니다. 필요한 데이터의 보존 여부를 먼저 확인하세요.
+1. [frontend.yaml](codebuild/frontend.yaml)을 `codebuild/<서비스명>.yaml`로 복사하고 프로젝트명, 역할명, 태그, 상태 보고 이름, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`을 수정합니다. [values.yaml](codebuild/values.yaml)은 참고용입니다.
+2. [서비스별 Helm 차트](../../helm-charts/README.md)를 추가하고 [releases.yaml](../../helm-charts/releases.yaml)에 배포 순서를 지정합니다. Terraform 변경을 적용하고 소스, 차트와 배포 훅을 같은 저장소에 커밋합니다.
+3. [EKS 사전 준비와 기존 0.1.0 실행 방법](codedeploy/README.md)을 확인합니다. 새 릴리스는 검토한 커밋에 아직 사용하지 않은 태그를 붙여 시작합니다.
+
+```bash
+git tag -a 0.1.1 -m "Release 0.1.1"
+git push origin refs/tags/0.1.1
+```
+
+## 삭제 전 확인
+
+`terraform plan -destroy`로 범위를 확인합니다. ECR 이미지나 S3 아티팩트 버킷의 객체 버전·삭제 마커가 남아 있으면 `terraform destroy`가 실패할 수 있습니다. 롤백에 필요한 이미지와 패키지의 보존 여부를 먼저 확인하세요.

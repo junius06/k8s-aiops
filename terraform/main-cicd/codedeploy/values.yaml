@@ -1,5 +1,5 @@
 # 이 파일은 서비스별 Helm 릴리스를 배포할 EKS 설정입니다.
-enabled: false # EKS 실행기와 실제 배포 단계만 제어. 앱과 그룹은 항상 생성
+enabled: auto # auto: apply 시 클러스터 존재 여부로 결정. true: 필수, false: 패키징만
 application:
   name: "${project}-${env}-eks"
   platform: Server # CodeDeploy 에이전트가 실행되는 EC2
@@ -17,13 +17,13 @@ group:
   ignore_poll_alarm_failure: false
   triggers: [] # [{name: notify, topic_arn: 'arn:aws:sns:...', events: [DeploymentFailure]}]
 runner:
-  subnet_name: "${env}-${project}-${region_name}-sbn-ext-pub-a"
+  subnet_name: "${project}-${env}-${region_name}-sbn-ext-pub-a"
   public_ip: true # 인바운드 없음. NAT가 있는 사설 서브넷은 false
   instance_type: t3.micro # 실행기만 x86_64
   ami_parameter: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
   helm_version: v3.19.0
 eks:
-  cluster: "${env}-${project}-${region_name}-eks-svc-cluster-01"
+  cluster: "${project}-${env}-${region_name}-eks-svc-cluster"
   namespace: default # 미리 존재하는 namespace
   release_prefix: online-boutique
   timeout: 10m

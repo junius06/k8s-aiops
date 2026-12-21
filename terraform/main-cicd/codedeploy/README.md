@@ -15,7 +15,7 @@
 
 - EKS에 ARM64 노드, private endpoint, API 또는 API_AND_CONFIG_MAP 인증, ECR 및 Redis 이미지 다운로드 경로가 필요합니다. [실행기 설정](values.yaml)에서 클러스터와 기존 네임스페이스를 확인하세요. 전용 네임스페이스 사용을 권장합니다.
 - 실행기 서브넷에는 HTTPS 외부 통신이 필요합니다. 기본 설정은 인바운드가 없는 퍼블릭 EC2입니다. NAT를 사용하는 사설 서브넷은 `public_ip: false`로 설정하세요. EC2와 EBS, 공인 IP, 빌드 및 저장 비용이 발생합니다.
-- [values.yaml](values.yaml)의 최상단 `enabled`를 `true`로 변경하고 [Terraform 계획과 적용](../README.md)을 진행합니다. 기본값 `false`에서는 앱과 배포 그룹은 생성하지만 실행기와 Deploy 단계는 생성하지 않습니다. EC2의 초기화와 CodeDeploy 에이전트 기동이 끝난 뒤 릴리스하세요.
+- [values.yaml](values.yaml)의 기본값 `enabled: auto`는 대상 클러스터가 있으면 전용 EC2와 Deploy 단계를 구성합니다. 클러스터가 없으면 앱 및 배포 그룹만 생성합니다. 이후 클러스터를 만들면 main-cicd에서 다시 적용해야 합니다. `true`는 클러스터가 없을 때 계획을 실패시키고 `false`는 배포를 끕니다.
 - GitHub 저장소에 차트와 배포 훅이 반영돼 있어야 합니다. 태그의 배포 스크립트는 실행기에서 root로 실행되므로 소스 변경, 태그, 파이프라인 실행 및 S3 쓰기 권한을 제한하세요.
 
 ## 릴리스
@@ -27,16 +27,7 @@ git tag -a 0.1.1 -m "Release 0.1.1"
 git push origin refs/tags/0.1.1
 ```
 
-**기존 0.1.0만 예외**입니다. 이 태그는 차트와 웹훅보다 먼저 생성됐습니다. 새 차트를 main에 반영한 뒤 아래 명령을 한 번 실행하면 앱 소스는 기존 태그, 차트와 훅은 현재 main에서 가져옵니다. 실제 빌드가 시작되고 실행기가 켜져 있으면 자동 배포됩니다.
-
-```bash
-set -eu
-git fetch origin refs/tags/0.1.0:refs/tags/0.1.0
-commit=$(git rev-parse 'refs/tags/0.1.0^{commit}')
-aws codepipeline start-pipeline-execution --region ap-northeast-2 \
-  --name k8s-aiops-dev-release \
-  --variables name=ReleaseVersion,value=0.1.0 "name=ReleaseCommit,value=$commit"
-```
+**기존 0.1.0만 예외**입니다. 이 태그는 차트보다 먼저 생성됐으므로 첫 전체 적용은 [pipeline.yaml](../codepipeline/pipeline.yaml)에 고정한 0.1.0의 앱 커밋과 main 브랜치의 차트·훅을 사용합니다. 원격 태그를 다시 푸시할 필요가 없습니다.
 
 이후 버전은 앱과 차트의 커밋이 다르면 패키징이 중단됩니다. 배포 확인에는 대상 클러스터의 올바른 kubectl 컨텍스트와 네임스페이스를 사용하세요.
 

@@ -184,7 +184,12 @@ locals {
 # CodeDeploy
 #########################################
 locals {
-  release = yamldecode(templatefile("${path.module}/codedeploy/values.yaml", local.template_vars))
+  release_config = yamldecode(templatefile("${path.module}/codedeploy/values.yaml", local.template_vars))
+  release = merge(local.release_config, {
+    enabled = local.release_config.enabled == "auto" ? contains(
+      data.aws_eks_clusters.available[0].names, local.release_config.eks.cluster
+    ) : tobool(local.release_config.enabled)
+  })
 }
 
 #########################################

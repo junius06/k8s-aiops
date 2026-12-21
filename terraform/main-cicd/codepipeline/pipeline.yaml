@@ -1,8 +1,13 @@
 enabled: true
 project_name: "${project}-${env}-release"
+# 기존 0.1.0은 차트 추가 전 태그로, 첫 실행에서만 차트는 main을 사용합니다.
+initial_release:
+  enabled: true
+  version: "0.1.0"
+  commit: "b6a1c4ee029e9dc31550d9b42d37292b62e3c138"
 source:
   service: frontend # GitHub 연결과 저장소를 가져올 프로젝트
-  # 태그 전용 웹훅만 파이프라인을 시작합니다.
+  # 첫 실행 이후에는 태그 전용 웹훅이 파이프라인을 시작합니다.
 execution_mode: QUEUED
 package:
   name: "${project}-${env}-package"

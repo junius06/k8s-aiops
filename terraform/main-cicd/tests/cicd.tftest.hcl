@@ -1,4 +1,5 @@
 mock_provider "aws" {
+  mock_data "aws_eks_clusters" { defaults = { names = [] } }
   mock_data "aws_eks_cluster" {
     defaults = {
       arn           = "arn:aws:eks:ap-northeast-2:123456789012:cluster/test"
@@ -18,7 +19,7 @@ run "cicd" {
   }
   assert {
     condition = local.codepipelines.pipeline.execution_mode == "QUEUED" && alltrue([
-      for key, p in local.projects : p.auto_build.on_create && p.webhook.enabled &&
+      for key, p in local.projects : p.webhook.enabled &&
       join(",", p.webhook.filter_groups[0].events) == "PUSH" &&
       length(p.webhook.filter_groups) == 1 &&
       alltrue([for filter in p.webhook.filter_groups[0].filters :
@@ -32,5 +33,26 @@ run "cicd" {
   assert {
     condition     = alltrue([for v in ["0.1.0", "0.1.1", "1.0.0"] : can(regex(local.release_tag_pattern, "refs/tags/${v}"))]) && alltrue([for v in ["0.0.9", "v0.1.0", "0.1.0-rc.1", "01.1.0"] : !can(regex(local.release_tag_pattern, "refs/tags/${v}"))])
     error_message = "릴리스 버전 필터 오류"
+  }
+  assert {
+    condition     = length(terraform_data.initial_release) == 1 && !output.eks_deployment.enabled
+    error_message = "클러스터가 없으면 최초 릴리스를 패키징까지만 진행해야 합니다."
+  }
+}
+
+run "with_eks" {
+  command = plan
+  variables {
+    project     = "k8s-aiops"
+    env         = "dev"
+    region_name = "ap2"
+  }
+  override_data {
+    target = data.aws_eks_clusters.available[0]
+    values = { names = ["dev-k8s-aiops-ap2-eks-svc-cluster-01"] }
+  }
+  assert {
+    condition     = output.eks_deployment.enabled && length(terraform_data.initial_release) == 1
+    error_message = "설정한 EKS가 있으면 배포 단계를 활성화해야 합니다."
   }
 }

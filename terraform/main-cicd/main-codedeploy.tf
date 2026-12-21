@@ -1,3 +1,7 @@
+data "aws_eks_clusters" "available" {
+  count = local.release_config.enabled == "auto" ? 1 : 0
+}
+
 module "eks_release" {
   count          = 1
   pipeline_names = [for p in local.codepipelines : p.project_name]
