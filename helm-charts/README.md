@@ -14,6 +14,16 @@ tolerations:
   - {key: workload, operator: Equal, value: frontend, effect: NoSchedule}
 ```
 
+## Frontend 공개 ALB
+
+[frontend 설정](frontend/values.yaml)의 `ingress.enabled`가 활성화되어 있어 배포하면 AWS Load Balancer Controller가 인터넷 공개 ALB를 생성합니다. HTTP 80 요청을 frontend의 ClusterIP Service 80 포트에 연결하고 Pod IP의 8080 포트로 전달합니다. 헬스 체크 경로는 `/_healthz`입니다. 다른 차트에는 Ingress가 없습니다.
+
+기본값은 `kubernetes.io/role/elb` 태그가 있는 공개 서브넷을 자동 탐색하고 컨트롤러가 보안 그룹을 관리합니다. 서로 다른 가용 영역의 공개 서브넷 두 개 이상이 필요합니다. ALB 사용 요금이 발생하며 HTTP 통신은 암호화되지 않습니다. 공개가 필요 없는 환경에서는 `ingress.enabled: false`로 설정하세요.
+
+```bash
+kubectl -n frontend get ingress frontend
+```
+
 ## 검증과 배포
 
 저장소 루트에서 아래 명령으로 한 차트를 검증할 수 있습니다. 로컬 테스트용 이미지 값은 Git에 저장하지 않습니다.

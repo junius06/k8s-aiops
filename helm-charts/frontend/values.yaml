@@ -28,3 +28,13 @@ env:
   SHOPPING_ASSISTANT_SERVICE_ADDR: shoppingassistantservice.shoppingassistantservice.svc.cluster.local:8080
   ENV_PLATFORM: aws
   ENABLE_ASSISTANT: 'false'
+
+# 공개 HTTP 80으로 frontend만 노출합니다.
+ingress:
+  enabled: true
+  scheme: internet-facing
+  listenPorts:
+    - HTTP: 80
+  healthCheckPath: /_healthz
+  subnets: [] # 서로 다른 AZ의 서브넷 ID 또는 Name 태그. 빈 목록은 자동 탐색
+  securityGroups: [] # 빈 목록은 컨트롤러가 관리
