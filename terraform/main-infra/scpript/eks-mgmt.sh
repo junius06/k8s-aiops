@@ -7,7 +7,7 @@ set -euo pipefail
 # ==========================================
 CLUSTER_NAME="dev-mirae-seoul-eks-svc-cluster-01"
 REGION="ap-northeast-2"
-ACCOUNT_ID=""
+ACCOUNT_ID="181438959968"
 ECR_URI="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
 
 # ==========================================
