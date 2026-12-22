@@ -37,19 +37,19 @@ flowchart TD
 
 | 경로 | 역할 |
 |---|---|
-| `terraform/main-cicd/versions.tf` | Terraform 1.10 이상, AWS provider `~> 6.75`, S3 backend (`s3://k8s-aiops-terraform/main-cicd/terraform.tfstate`, `use_lockfile`) |
-| `terraform/main-cicd/providers.tf` | 리전, default_tags (Environment / Project / RegionName / ManagedBy) |
-| `terraform/main-cicd/terraform.tfvars` | `project=k8s-aiops`, `env=dev`, `region=ap-northeast-2`, `region_name=seoul`, `account_id` |
-| `terraform/main-cicd/locals.tf` | YAML 설정을 읽어 모듈 입력값으로 변환하는 핵심 로직 |
-| `terraform/main-cicd/main-aws-ecr.tf` | 서비스별 ECR 리포지토리 |
-| `terraform/main-cicd/main-codebuild.tf` | 서비스별 CodeBuild (`module.codebuild`) |
-| `terraform/main-cicd/main-package.tf` | 태그 트리거 CodeBuild (`module.release_trigger`), 패키징 CodeBuild (`module.package`) |
-| `terraform/main-cicd/main-codepipeline.tf` | 아티팩트 S3, CodePipeline, 최초 릴리스 실행 (`terraform_data.initial_release`) |
-| `terraform/main-cicd/main-codedeploy.tf` | CodeDeploy 앱/배포 그룹, EKS 배포 실행기 (`module.eks_release`) |
-| `terraform/main-cicd/codebuild/*.yaml` | 서비스별 빌드 설정 12개 (`values.yaml`은 참고용 템플릿이라 제외됨) |
-| `terraform/main-cicd/codebuild/buildspec/` | `docker-build.yaml`(서비스 이미지 빌드), `release-trigger.yaml`(태그 → 파이프라인 시작) |
-| `terraform/main-cicd/codepipeline/` | `pipeline.yaml`(파이프라인 설정), `package.py`(빌드·패키징 스크립트), `start-release.sh`(최초 릴리스 시작) |
-| `terraform/main-cicd/codedeploy/` | `values.yaml`(EKS 배포 설정), `appspec.yml`, `deploy.sh`(helm 배포) |
+| `versions.tf` | Terraform 1.10 이상, AWS provider `~> 6.75`, S3 backend (`s3://k8s-aiops-terraform/main-cicd/terraform.tfstate`, `use_lockfile`) |
+| `providers.tf` | 리전, default_tags (Environment / Project / RegionName / ManagedBy) |
+| `terraform.tfvars` | `project=k8s-aiops`, `env=dev`, `region=ap-northeast-2`, `region_name=seoul`, `account_id` |
+| `locals.tf` | YAML 설정을 읽어 모듈 입력값으로 변환하는 핵심 로직 |
+| `main-aws-ecr.tf` | 서비스별 ECR 리포지토리 |
+| `main-codebuild.tf` | 서비스별 CodeBuild (`module.codebuild`) |
+| `main-package.tf` | 태그 트리거 CodeBuild (`module.release_trigger`), 패키징 CodeBuild (`module.package`) |
+| `main-codepipeline.tf` | 아티팩트 S3, CodePipeline, 최초 릴리스 실행 (`terraform_data.initial_release`) |
+| `main-codedeploy.tf` | CodeDeploy 앱/배포 그룹, EKS 배포 실행기 (`module.eks_release`) |
+| `codebuild/*.yaml` | 서비스별 빌드 설정 12개 (`values.yaml`은 참고용 템플릿이라 제외됨) |
+| `codebuild/buildspec/` | `docker-build.yaml`(서비스 이미지 빌드), `release-trigger.yaml`(태그 → 파이프라인 시작) |
+| `codepipeline/` | `pipeline.yaml`(파이프라인 설정), `package.py`(빌드·패키징 스크립트), `start-release.sh`(최초 릴리스 시작) |
+| `codedeploy/` | `values.yaml`(EKS 배포 설정), `appspec.yml`, `deploy.sh`(helm 배포) |
 | `terraform/modules/*` | codebuild / codepipeline / codedeploy-eks / artifact-store 공용 모듈 |
 | `helm-charts/releases.yaml` | 배포 대상 서비스와 배포 순서 |
 
