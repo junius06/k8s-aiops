@@ -26,5 +26,15 @@ for service in "${services[@]}"; do
 done
 for service in "${services[@]}"; do
   release="${config[3]}-$service"
-  helm upgrade --install "$release" "./charts/$service" --namespace "$service" "${args[@]}"
+  # 컨트롤러 초기 기동이나 노드 교체 중 웹훅 엔드포인트가 잠시 사라질 수 있다.
+  for attempt in 1 2 3 4; do
+    if helm upgrade --install "$release" "./charts/$service" --namespace "$service" "${args[@]}" 2>&1 | tee "$work/upgrade.log"; then
+      break
+    fi
+    if (( attempt == 4 )) || ! grep -Fq 'no endpoints available for service "aws-load-balancer-webhook-service"' "$work/upgrade.log"; then
+      exit 1
+    fi
+    echo "Waiting for AWS Load Balancer Controller webhook before retrying $release" >&2
+    sleep "$((attempt * 15))"
+  done
 done

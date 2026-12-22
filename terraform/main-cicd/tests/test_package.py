@@ -144,6 +144,38 @@ source "$0"
             self.assertNotEqual(failed.returncode, 0)
             self.assertNotIn("upgrade ", failed.stdout)
 
+    def test_webhook_retries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "deploy.sh"
+            script.write_text((package.HOOKS / "deploy.sh").read_text())
+            (root / "target.txt").write_text("ap-northeast-2\ntest\nfrontend\napp\n10m\n5\ntrue\n")
+            (root / "releases.txt").write_text("frontend\n")
+            stub = """
+aws() { :; }
+sleep() { :; }
+helm() {
+  if [[ $1 != upgrade ]]; then return 0; fi
+  echo attempt >> attempts
+  if [[ $failure == transient && -f retry ]]; then return 0; fi
+  touch retry
+  if [[ $failure == other ]]; then echo 'access denied' >&2; else
+    echo 'no endpoints available for service "aws-load-balancer-webhook-service"' >&2
+  fi
+  return 1
+}
+failure=$1
+source "$0"
+"""
+            for mode, attempts, result in [("transient", 2, 0), ("persistent", 4, 1), ("other", 1, 1)]:
+                with self.subTest(mode=mode):
+                    log = root / "attempts"
+                    log.write_text("")
+                    (root / "retry").unlink(missing_ok=True)
+                    run = subprocess.run(["bash", "-c", stub, str(script), mode], capture_output=True)
+                    self.assertEqual(run.returncode, result)
+                    self.assertEqual(len(log.read_text().splitlines()), attempts)
+
     def test_single_service(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(package, "build") as build:
             root = Path(tmp)
