@@ -1,4 +1,5 @@
 #!/bin/bash
+### AWS CLI 설치 과정 추가 , jq 설치 과정 추가
 set -euo pipefail
 
 # ==========================================
@@ -6,7 +7,7 @@ set -euo pipefail
 # ==========================================
 CLUSTER_NAME="dev-mirae-seoul-eks-svc-cluster-01"
 REGION="ap-northeast-2"
-ACCOUNT_ID="355606404223"
+ACCOUNT_ID=""
 ECR_URI="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
 
 # ==========================================

@@ -15,7 +15,7 @@ helm_values:
     ops-ec2-nodeclass:
       amiFamily: "AL2023"
       amiSelectorTerms:
-        - id: "ami-0668ce9485e9aece4" # ami-0b98331790eb9bc53 , ami-0668ce9485e9aece4 (ImageBuilder 수동 빌드)
+        - id: "ami-0bc9ba44d2f426203" # amazon-eks-node-al2023-arm64-standard-1.37-v20261220 - ami-0bc9ba44d2f426203
       # 현재 main-infra/vpc/main.yaml 기준 Public 서브넷 사용 (Private 서브넷 활성화 시 sbn-eks-pri-a/b로 변경)
       subnetSelectorTerms:
         - tags:
@@ -49,13 +49,13 @@ helm_values:
         - key: "karpenter.k8s.aws/instance-family"
           operator: "In"
           values:
-            - "t3"
+            - "t4g"
         - key: "karpenter.k8s.aws/instance-size"
           operator: "NotIn"
           values:
             - "micro"
             - "small"
-            - "large"
+            - "medium"
         - key: "karpenter.sh/capacity-type"
           operator: "In"
           values:

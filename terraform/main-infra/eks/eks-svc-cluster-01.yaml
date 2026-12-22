@@ -2,7 +2,7 @@
 # EKS Cluster
 ##################################
 eks_cluster_name: "${env}-${project}-${region_name}-eks-svc-cluster-01"
-eks_cluster_version: "1.36"
+eks_cluster_version: "1.37"
 eks_cluster_role_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-cluster"
 eks_cluster_auth_mode: "API_AND_CONFIG_MAP" # CONFIG_MAP, API or API_AND_CONFIG_MAP
 eks_cluster_allow_admin_access: "true" # default true
@@ -25,22 +25,22 @@ eks_cluster_enabled_log_types: [] # api/audit/authenticator/controllerManager/sc
 ##################################
 eks_cluster_addon: # default addon : coredns/kube-proxy/vpc-cni 우선 생성 후, 나머지 Addon은 클러스터 생성 후 생성 필요
   - name: "coredns"
-    version: "v1.14.7-eksbuild.35"
+    version: "v1.14.7-eksbuild.42"
     role_arn: ""
     configuration_values: "{\"tolerations\":[{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}" # 문자열 스크래핑 형식 - Karpenter Toleration 설정
     configuration_conflicts_method: "NONE"
   - name: "kube-proxy"
-    version: "v1.37.0-eksbuild.39"
+    version: "v1.37.0-eksbuild.45"
     role_arn: ""
     configuration_values: ""
     configuration_conflicts_method: "NONE"
   - name: "vpc-cni"
-    version: "v1.23.2-eksbuild.12"
+    version: "v1.23.3-eksbuild.2"
     role_arn: ""
     configuration_values: "{\"enableNetworkPolicy\":\"true\"}" # Network Policy Enable
     configuration_conflicts_method: "NONE"
   - name: "aws-ebs-csi-driver"
-    version: "v1.68.0-eksbuild.1"
+    version: "v1.70.0-eksbuild.1"
     role_arn: ""
     configuration_values: "{\"controller\":{\"tolerations\":[{\"key\":\"CriticalAddonsOnly\",\"operator\":\"Exists\"},{\"effect\":\"NoExecute\",\"operator\":\"Exists\",\"tolerationSeconds\":300},{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}}"
     configuration_conflicts_method: "NONE"
@@ -48,7 +48,7 @@ eks_cluster_addon: # default addon : coredns/kube-proxy/vpc-cni 우선 생성 �
       role_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-addon-ebs"
       service_account: "ebs-csi-controller-sa"
   - name: "eks-pod-identity-agent"
-    version: "v1.4.1-eksbuild.3"
+    version: "v1.5.0-eksbuild.3"
     role_arn: ""
     configuration_values: ""
     configuration_conflicts_method: "NONE"
@@ -79,8 +79,8 @@ eks_node_group:
 ##################################
 eks_launch_template:
   - eks_launch_template_name: "${env}-${project}-${region_name}-eks-svc-lt-01"
-    eks_launch_template_ami: "ami-0668ce9485e9aece4" # ami-0b98331790eb9bc53 1.35 ,  ami-0668ce9485e9aece4 1.37 ImageBuilder 수동 빌드
-    eks_launch_template_instance_type: "t3.medium"
+    eks_launch_template_ami: "ami-0bc9ba44d2f426203" # amazon-eks-node-al2023-arm64-standard-1.37-v20261220 - ami-0bc9ba44d2f426203
+    eks_launch_template_instance_type: "t4g.small"
     eks_launch_template_security_group: ["${env}-${project}-${region_name}-sg-eks-worker"]
     eks_launch_template_root_volume:
       volume_device_name: "/dev/xvda" # 지정한 AMI의 root 볼륨의 디바이스명과 동일하게 해줘야 함!
