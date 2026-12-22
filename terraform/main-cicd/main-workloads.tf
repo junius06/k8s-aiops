@@ -17,7 +17,7 @@ resource "aws_iam_role" "workload" {
       Condition = {
         StringEquals = {
           "aws:RequestTag/eks-cluster-name"           = local.release.eks.cluster
-          "aws:RequestTag/kubernetes-namespace"       = local.release.eks.namespace
+          "aws:RequestTag/kubernetes-namespace"       = each.key
           "aws:RequestTag/kubernetes-service-account" = each.key
         }
       }
@@ -44,7 +44,7 @@ resource "aws_iam_role_policy" "workload" {
 resource "aws_eks_pod_identity_association" "workload" {
   for_each        = local.workload_permissions
   cluster_name    = local.release.eks.cluster
-  namespace       = local.release.eks.namespace
+  namespace       = each.key
   service_account = each.key
   role_arn        = aws_iam_role.workload[each.key].arn
   depends_on      = [aws_iam_role_policy.workload]

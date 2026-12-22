@@ -1,3 +1,4 @@
+mock_provider "kubernetes" {}
 mock_provider "aws" {
   mock_data "aws_eks_clusters" { defaults = { names = [] } }
   mock_data "aws_eks_cluster" {
@@ -54,5 +55,9 @@ run "with_eks" {
   assert {
     condition     = output.eks_deployment.enabled && length(terraform_data.initial_release) == 1
     error_message = "설정한 EKS가 있으면 배포 단계를 활성화해야 합니다."
+  }
+  assert {
+    condition     = length(local.service_namespaces) == 13 && contains(local.service_namespaces, "redis-cart") && !contains(local.service_namespaces, "default") && length(kubernetes_cluster_role_binding_v1.namespace_creator) == 1
+    error_message = "서비스별 네임스페이스와 생성 권한을 확인하세요."
   }
 }

@@ -60,3 +60,26 @@ class LifecycleTests(unittest.TestCase):
             run.stop({})
         self.uninstall.assert_not_called()
         self.tf.assert_not_called()
+
+
+class NamespaceTests(unittest.TestCase):
+    config = {"prefix": "online-boutique", "services": ["redis-cart", "cartservice"]}
+
+    @patch.object(run, "run")
+    def test_scoped_uninstall(self, command):
+        command.side_effect = [
+            '[{"name":"online-boutique-cartservice","namespace":"cartservice","status":"deployed"},'
+            '{"name":"online-boutique-redis-cart","namespace":"redis-cart","status":"deployed"}]',
+            None, None, "[]", '{"items":[]}',
+        ]
+        run.uninstall(self.config)
+        self.assertEqual([c.args[2:5] for c in command.call_args_list if c.args[1] == "uninstall"],
+                         [("online-boutique-cartservice", "-n", "cartservice"),
+                          ("online-boutique-redis-cart", "-n", "redis-cart")])
+
+    @patch.object(run, "run")
+    def test_foreign_namespace(self, command):
+        command.return_value = '[{"name":"online-boutique-cartservice","namespace":"other","status":"deployed"}]'
+        with self.assertRaises(RuntimeError):
+            run.uninstall(self.config)
+        self.assertEqual(command.call_count, 1)

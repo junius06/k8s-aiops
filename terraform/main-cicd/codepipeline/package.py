@@ -91,7 +91,8 @@ def package(projects, version, sha, chart_commit, bundle):
         raise ValueError("Expected a non-empty list of unique Helm releases")
     selected = {}
     for name in services:
-        if not re.fullmatch("[a-z][a-z0-9-]*", name):
+        if (not re.fullmatch(r"[a-z]([a-z0-9-]{0,61}[a-z0-9])?", name)
+                or name == "default" or name.startswith("kube-")):
             raise ValueError(f"Invalid chart name: {name}")
         src = CHARTS / name
         metadata = yaml.safe_load((src / "Chart.yaml").read_text())

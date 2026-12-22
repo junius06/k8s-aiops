@@ -24,7 +24,7 @@ runner:
   helm_version: v3.19.0
 eks:
   cluster: "${env}-${project}-${region_name}-eks-svc-cluster-01"
-  namespace: default # 미리 존재하는 namespace
+  external_services: [redis-cart] # CodeBuild 프로젝트가 없는 외부 이미지 차트
   release_prefix: online-boutique
   timeout: 10m
   atomic: true

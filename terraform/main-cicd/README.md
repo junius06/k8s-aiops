@@ -2,6 +2,8 @@
 
 [Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드하고 Git 태그로 릴리스합니다. **첫 전체 `terraform apply`가 0.1.0 릴리스를 한 번 시작합니다.** [CodeDeploy 설정](codedeploy/values.yaml)의 기본값 `enabled: auto`는 적용 시 대상 EKS를 조회합니다. 클러스터가 있으면 승인 없이 배포하고, 없으면 S3 패키징까지 진행합니다.
 
+서비스마다 이름이 같은 네임스페이스를 자동 생성합니다. 기존 환경은 [네임스페이스 전환 절차](codedeploy/README.md#서비스별-네임스페이스로-전환)에 따라 Terraform 권한 변경을 먼저 적용하고 새 Git 태그로 배포하세요.
+
 ## 전체 CI/CD 동작 구조
 
 | 시작 조건 | 실행 범위 | 결과 |

@@ -2,5 +2,5 @@ commonEnv:
   ENABLE_TRACING: '0'
   DISABLE_TRACING: '1'
   DISABLE_STATS: '1'
-  COLLECTOR_SERVICE_ADDR: otel-collector:4317
+  COLLECTOR_SERVICE_ADDR: otel-collector.default.svc.cluster.local:4317
 architecture: arm64

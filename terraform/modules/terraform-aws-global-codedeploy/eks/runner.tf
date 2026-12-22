@@ -41,8 +41,9 @@ resource "aws_iam_instance_profile" "runner" {
 resource "aws_eks_access_entry" "runner" {
   count = var.config.enabled ? 1 : 0
 
-  cluster_name  = data.aws_eks_cluster.target[0].name
-  principal_arn = aws_iam_role.runner[0].arn
+  cluster_name      = data.aws_eks_cluster.target[0].name
+  principal_arn     = aws_iam_role.runner[0].arn
+  kubernetes_groups = [var.config.namespace_group]
   lifecycle {
     precondition {
       condition     = data.aws_eks_cluster.target[0].vpc_config[0].endpoint_private_access && contains(["API", "API_AND_CONFIG_MAP"], data.aws_eks_cluster.target[0].access_config[0].authentication_mode)
@@ -58,7 +59,7 @@ resource "aws_eks_access_policy_association" "runner" {
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
   access_scope {
     type       = "namespace"
-    namespaces = [local.eks.namespace]
+    namespaces = var.config.namespaces
   }
 }
 resource "aws_security_group" "runner" {

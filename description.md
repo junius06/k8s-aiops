@@ -94,7 +94,7 @@ flowchart TD
 - 항상 생성: CodeDeploy 앱(`Server` 플랫폼), 배포 그룹(EC2 태그 필터, IN_PLACE, 실패 시 자동 롤백), CodeDeploy IAM Role
 - `release.enabled = true`일 때만 실행기를 생성합니다.
   1. 실행기 IAM Role, Instance Profile (S3 아티팩트 읽기, `eks:DescribeCluster`)
-  2. EKS Access Entry + `AmazonEKSEditPolicy` (namespace 범위: `default`)
+  2. EKS Access Entry + `AmazonEKSEditPolicy` (서비스별 네임스페이스 범위)
      - precondition: EKS private endpoint와 `API` 또는 `API_AND_CONFIG_MAP` 인증 모드 필수
   3. 실행기 보안 그룹(443 아웃바운드)과, EKS 클러스터 보안 그룹의 443 인바운드 규칙
   4. EC2(t3.micro) 생성. user_data로 Helm과 CodeDeploy 에이전트 설치
@@ -104,7 +104,7 @@ flowchart TD
 - 서비스 CodeBuild ARN과 ECR ARN이 있어야 권한을 만들 수 있어 2단계 뒤에 생성됩니다.
 - 소스·아티팩트 타입: `CODEPIPELINE`, 이미지: `aws/codebuild/standard:7.0`, timeout 120분
 - buildspec 안에 다음이 base64로 들어갑니다.
-  - `bundle/target.txt`: 리전, 클러스터, 네임스페이스, 릴리스 prefix, timeout, history_max, atomic
+  - `bundle/target.txt`: 리전, 클러스터, 허용 네임스페이스 목록, 릴리스 prefix, timeout, history_max, atomic
   - `/tmp/projects.json`: 서비스명 → CodeBuild 프로젝트명 / ECR URL
   - `/tmp/package.py`
 - 권한: 서비스 프로젝트 `StartBuild`/`BatchGetBuilds`, ECR `BatchGetImage`/`PutImage`
@@ -163,7 +163,7 @@ flowchart TD
 2. `ApplicationStart` 훅에서 `deploy.sh`를 root로 실행합니다(제한 시간 2400초).
    - `aws eks update-kubeconfig`
    - 모든 차트에 `helm lint`, `helm template`로 먼저 검증
-   - `releases.txt` 순서대로 `helm upgrade --install <prefix>-<서비스> --wait --atomic --timeout 10m --history-max 5`
+   - `releases.txt` 순서대로 `helm upgrade --install <prefix>-<서비스> --namespace <서비스> --create-namespace --wait --atomic --timeout 10m --history-max 5`
 
 ### apply 이후 평상시 동작
 
@@ -269,7 +269,7 @@ git push origin refs/tags/0.1.1
 - `helm_version` 등 user_data가 바뀌면 `user_data_replace_on_change = true`이므로 EC2가 교체됩니다.
 - `--atomic`은 **릴리스(서비스) 단위**입니다. 중간 서비스에서 실패하면 앞서 성공한 서비스는 새 버전으로 남습니다.
 - `releases.yaml`에서 뺀 서비스의 기존 Helm 릴리스는 자동 삭제되지 않습니다.
-- 실행기의 EKS 권한은 `codedeploy/values.yaml`의 `eks.namespace`(기본 `default`) 범위로만 부여됩니다. 네임스페이스는 미리 만들어 두어야 합니다.
+- Helm이 서비스 이름으로 네임스페이스를 생성합니다. 실행기는 RBAC로 네임스페이스 생성 권한을 받고 EKS Access Policy로 허용된 서비스 네임스페이스의 편집 권한을 받습니다.
 
 ### 5-6. 보안
 

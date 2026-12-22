@@ -9,6 +9,7 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  namespace: {{ $.Release.Namespace | quote }}
   name: {{ . | quote }}
 automountServiceAccountToken: false
 ---
@@ -16,6 +17,7 @@ automountServiceAccountToken: false
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  namespace: {{ $.Release.Namespace | quote }}
   name: {{ $name }}
 spec:
   replicas: {{ $spec.replicas }}
@@ -69,6 +71,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  namespace: {{ $.Release.Namespace | quote }}
   name: {{ $name }}
 spec:
   type: {{ default "ClusterIP" $spec.type }}

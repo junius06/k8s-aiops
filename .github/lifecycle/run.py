@@ -88,9 +88,9 @@ def release(pipeline):
 
 
 def releases(config):
-    names = json.loads(run("helm", "list", "--all", "--namespace", config["namespace"],
+    names = json.loads(run("helm", "list", "--all", "--all-namespaces",
                            "--output", "json", capture=True))
-    return {item["name"]: item["status"] for item in names
+    return {(item["namespace"], item["name"]): item["status"] for item in names
             if item["name"].startswith(config["prefix"] + "-")}
 
 
@@ -105,33 +105,38 @@ def start(config):
     release(info["pipeline_name"]["pipeline"])
     installed = releases(config)
     for service in config["services"]:
-        if installed.get(f"{config['prefix']}-{service}") != "deployed":
+        if installed.get((service, f"{config['prefix']}-{service}")) != "deployed":
             raise RuntimeError(f"Missing Helm deployment: {service}")
-        run("kubectl", "-n", config["namespace"], "rollout", "status",
+        run("kubectl", "-n", service, "rollout", "status",
             f"deployment/{service}", "--timeout=5m")
 
 
 def uninstall(config):
     installed = releases(config)
     prefix = config["prefix"] + "-"
-    # Include old releases removed from releases.yaml, but only for known charts.
-    known = {prefix + p.parent.name for p in Path("helm-charts").glob("*/Chart.yaml")
+    # Only the matching service namespace or the previous default namespace is ours.
+    known = {p.parent.name for p in Path("helm-charts").glob("*/Chart.yaml")
              if p.parent.name != "common"}
-    if installed.keys() - known:
-        raise RuntimeError("Unexpected Helm release under the configured prefix")
-    order = [prefix + s for s in reversed(config["services"])]
-    for name in order + sorted(installed.keys() - set(order)):
-        if name in installed:
-            run("helm", "uninstall", name, "-n", config["namespace"], "--wait", "--timeout", "10m")
+    allowed = {(ns, prefix + service) for service in known for ns in (service, "default")}
+    if installed.keys() - allowed:
+        raise RuntimeError("Unexpected Helm release or namespace under the configured prefix")
+    order = list(reversed(config["services"])) + sorted(known - set(config["services"]))
+    for service in order:
+        name = prefix + service
+        for namespace in (service, "default"):
+            if (namespace, name) in installed:
+                run("helm", "uninstall", name, "-n", namespace, "--wait", "--timeout", "10m")
     if releases(config):
         raise RuntimeError("Helm releases remain")
-    objects = json.loads(run("kubectl", "-n", config["namespace"], "get",
-                             "deployment,service,serviceaccount,pod", "-o", "json", capture=True))
+    objects = json.loads(run("kubectl", "get", "deployment,service,serviceaccount,pod",
+                             "--all-namespaces", "-o", "json", capture=True))
     for obj in objects["items"]:
         meta = obj["metadata"]
-        if (meta.get("annotations", {}).get("meta.helm.sh/release-name") in known
-                or prefix + meta.get("labels", {}).get("app", "") in known):
-            raise RuntimeError(f"Application resource remains: {meta['name']}")
+        ns = meta["namespace"]
+        release = meta.get("annotations", {}).get("meta.helm.sh/release-name")
+        app = meta.get("labels", {}).get("app", "")
+        if (ns, release) in allowed or (ns, prefix + app) in allowed:
+            raise RuntimeError(f"Application resource remains: {ns}/{meta['name']}")
 
 
 def managed(root):

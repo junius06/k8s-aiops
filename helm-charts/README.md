@@ -2,6 +2,7 @@
 
 [배포 목록](releases.yaml)은 한 번의 Git 태그 릴리스에서 배포할 서비스와 순서를 지정합니다. 각 디렉터리의 `Chart.yaml`, `values.yaml`, `templates/workload.yaml`이 하나의 독립 차트입니다. [common](common/)은 Deployment와 Service 템플릿을 공유하는 라이브러리입니다.
 
+- 네임스페이스는 서비스 이름과 같습니다. 예를 들어 frontend에서 장바구니를 호출할 때는 `cartservice.cartservice.svc.cluster.local:7070`을 사용합니다.
 - 기본 대상은 앱 10개와 Redis입니다. 부하 생성기와 쇼핑 도우미는 기본 목록에서 제외했습니다.
 - 특정 서비스만 배포하려면 목록을 `services: [frontend]`처럼 지정합니다. 다른 서비스의 기존 릴리스는 유지됩니다. 이 설정은 다음 태그에도 적용됩니다.
 - [frontend 설정](frontend/values.yaml)처럼 서비스별로 복제본, 리소스, 환경변수와 스케줄링을 지정합니다. 아래 예시는 `pool=web` 노드를 선택하고 해당 taint를 허용합니다. ARM64 조건은 공통으로 적용됩니다.
@@ -19,11 +20,11 @@ tolerations:
 
 ```bash
 helm dependency build --skip-refresh helm-charts/frontend
-helm template online-boutique-frontend helm-charts/frontend \
+helm template online-boutique-frontend helm-charts/frontend --namespace frontend \
   --set image.repository=example/frontend --set-string image.tag=0.1.0
 python3 -B terraform/main-cicd/tests/test_package.py
 ```
 
 [CodePipeline](../terraform/main-cicd/codedeploy/README.md)이 배포 시 공통 라이브러리를 각 차트에 포함하고 ECR 이미지 태그와 digest를 주입합니다. Redis는 외부 이미지를 사용합니다. 기본 릴리스 이름은 `online-boutique-frontend` 형식입니다.
 
-기존 통합 릴리스가 이미 설치된 환경은 동일한 이름의 Kubernetes 리소스 소유권이 충돌할 수 있습니다. 전환 전에 `helm list`로 확인하세요. 서비스별 이력은 `helm history online-boutique-frontend -n default`로 확인합니다.
+기존 통합 릴리스가 이미 설치된 환경은 동일한 이름의 Kubernetes 리소스 소유권이 충돌할 수 있습니다. 전환 전에 `helm list -A`로 확인하세요. 서비스별 이력은 `helm history online-boutique-frontend -n frontend`로 확인합니다.

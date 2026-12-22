@@ -11,3 +11,19 @@ provider "aws" {
     }
   }
 }
+
+# Helm --create-namespace에 필요한 클러스터 범위 RBAC만 관리한다.
+data "aws_eks_cluster" "deployment" {
+  count = local.release.enabled ? 1 : 0
+  name  = local.release.eks.cluster
+}
+
+provider "kubernetes" {
+  host                   = try(data.aws_eks_cluster.deployment[0].endpoint, null)
+  cluster_ca_certificate = try(base64decode(data.aws_eks_cluster.deployment[0].certificate_authority[0].data), null)
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--region", var.region, "--cluster-name", local.release.eks.cluster]
+  }
+}

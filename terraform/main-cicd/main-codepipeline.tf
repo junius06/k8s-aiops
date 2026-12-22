@@ -34,7 +34,7 @@ module "codepipeline" {
 resource "terraform_data" "initial_release" {
   for_each = { for k, p in local.codepipelines : k => p if try(p.initial_release.enabled, false) }
 
-  depends_on = [module.release_trigger, module.eks_release, module.artifact_store, module.codebuild]
+  depends_on = [kubernetes_cluster_role_binding_v1.namespace_creator, module.release_trigger, module.eks_release, module.artifact_store, module.codebuild]
 
   lifecycle {
     precondition {

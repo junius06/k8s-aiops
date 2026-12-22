@@ -18,13 +18,13 @@ port: 8080
 servicePort: 80
 type: ClusterIP
 env:
-  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice:3550
-  CURRENCY_SERVICE_ADDR: currencyservice:7000
-  CART_SERVICE_ADDR: cartservice:7070
-  RECOMMENDATION_SERVICE_ADDR: recommendationservice:8080
-  CHECKOUT_SERVICE_ADDR: checkoutservice:5050
-  SHIPPING_SERVICE_ADDR: shippingservice:50051
-  AD_SERVICE_ADDR: adservice:9555
-  SHOPPING_ASSISTANT_SERVICE_ADDR: shoppingassistantservice:8080
+  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice.productcatalogservice.svc.cluster.local:3550
+  CURRENCY_SERVICE_ADDR: currencyservice.currencyservice.svc.cluster.local:7000
+  CART_SERVICE_ADDR: cartservice.cartservice.svc.cluster.local:7070
+  RECOMMENDATION_SERVICE_ADDR: recommendationservice.recommendationservice.svc.cluster.local:8080
+  CHECKOUT_SERVICE_ADDR: checkoutservice.checkoutservice.svc.cluster.local:5050
+  SHIPPING_SERVICE_ADDR: shippingservice.shippingservice.svc.cluster.local:50051
+  AD_SERVICE_ADDR: adservice.adservice.svc.cluster.local:9555
+  SHOPPING_ASSISTANT_SERVICE_ADDR: shoppingassistantservice.shoppingassistantservice.svc.cluster.local:8080
   ENV_PLATFORM: aws
   ENABLE_ASSISTANT: 'false'

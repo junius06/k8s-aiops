@@ -70,10 +70,12 @@ affinity: {nodeAffinity: {}}
             for name in self.services:
                 chart = str(bundle / "charts" / name)
                 subprocess.run(["helm", "lint", chart], check=True, stdout=subprocess.PIPE)
-                cmd = ["helm", "template", "online-boutique-" + name, chart]
+                cmd = ["helm", "template", "online-boutique-" + name, chart, "--namespace", name]
                 if name == "frontend":
                     cmd.extend(["-f", str(overrides)])
                 docs = {d["kind"]: d for d in yaml.safe_load_all(subprocess.check_output(cmd))}
+                for resource in docs.values():
+                    self.assertEqual(resource["metadata"]["namespace"], name)
                 self.assertEqual(docs["Service"]["metadata"]["name"], name)
                 spec = docs["Deployment"]["spec"]
                 pod = spec["template"]["spec"]
@@ -89,6 +91,58 @@ affinity: {nodeAffinity: {}}
                     self.assertEqual(pod["nodeSelector"], {"pool": "web", "kubernetes.io/arch": "arm64"})
                 else:
                     self.assertNotIn("tolerations", pod)
+
+    def test_all_service_namespaces(self):
+        # Include both optional services without changing the default release list.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(package, "build") as build:
+            root = Path(tmp)
+            src = root / "helm-charts"
+            src.mkdir()
+            services = self.services + [name for name in ("shoppingassistantservice", "loadgenerator")
+                                        if name not in self.services]
+            for name in ["common", *services]:
+                (src / name).symlink_to((package.CHARTS / name).resolve(), target_is_directory=True)
+            (src / "releases.yaml").write_text(yaml.safe_dump({"services": services}))
+            projects = {name: {} for name in services if name != "redis-cart"}
+            build.return_value = {n: dict(repository="test.ecr/" + n, tag=VERSION, digest=DIGEST)
+                                  for n in projects}
+            bundle = root / "bundle"
+            with patch.object(package, "CHARTS", src):
+                package.package(projects, VERSION, SHA, SHA, bundle)
+            for service in services:
+                rendered = subprocess.check_output(["helm", "template", "test", "--namespace", service,
+                                                    str(bundle / "charts" / service)])
+                for obj in yaml.safe_load_all(rendered):
+                    self.assertEqual(obj["metadata"]["namespace"], service)
+                    if obj["kind"] != "Deployment":
+                        continue
+                    for env in obj["spec"]["template"]["spec"]["containers"][0]["env"]:
+                        if env["name"].endswith("_ADDR") and env["name"] != "COLLECTOR_SERVICE_ADDR":
+                            host, port = env["value"].split(":")
+                            target = host.split(".")[0]
+                            self.assertIn(target, services)
+                            self.assertEqual(host, f"{target}.{target}.svc.cluster.local")
+                            values = yaml.safe_load((src / target / "values.yaml").read_text())
+                            self.assertEqual(int(port), values.get("servicePort", values["port"]))
+
+            # Run the packaged hook with Bash functions intercepting AWS and Helm.
+            (bundle / "target.txt").write_text(
+                "ap-northeast-2\ntest\n" + ",".join(services) + "\nonline-boutique\n10m\n5\ntrue\n")
+            stub = """
+aws() { :; }
+helm() { echo "$*"; }
+source "$0"
+"""
+            cmd = ["bash", "-c", stub, str(bundle / "deploy.sh")]
+            lines = subprocess.check_output(cmd, text=True).splitlines()
+            installs = [line for line in lines if line.startswith("upgrade ")]
+            self.assertEqual(len(installs), len(services))
+            for name, line in zip(services, installs):
+                self.assertIn(f"--namespace {name} --create-namespace", line)
+            (bundle / "releases.txt").write_text("frontend\nunknown\n")
+            failed = subprocess.run(cmd, text=True, capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertNotIn("upgrade ", failed.stdout)
 
     def test_single_service(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(package, "build") as build:

@@ -15,6 +15,6 @@ resources:
   limits:
     memory: 512Mi
 env:
-  FRONTEND_ADDR: frontend:80
+  FRONTEND_ADDR: frontend.frontend.svc.cluster.local:80
   USERS: '5'
   RATE: '1'

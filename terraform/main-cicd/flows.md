@@ -48,14 +48,14 @@ flowchart LR
 
 ## 2. 런타임 아키텍처 (EKS)
 
-모든 서비스는 `default` 네임스페이스에 Helm 릴리스 `online-boutique-<서비스명>`으로 배포됩니다. 각 서비스는 Deployment 1개와 ClusterIP Service 1개로 구성되며 ARM64 노드에서 실행됩니다. 서비스 간 통신은 대부분 **gRPC**를 사용합니다.
+각 서비스는 자신의 이름으로 자동 생성된 네임스페이스에 Helm 릴리스 `online-boutique-<서비스명>`으로 배포됩니다. 각 서비스는 Deployment 1개와 ClusterIP Service 1개로 구성되며 ARM64 노드에서 실행됩니다. 서비스 간 통신은 대부분 **gRPC**를 사용합니다.
 
 ```mermaid
 flowchart LR
     user["🛒 사용자 / 브라우저"]
     lg["loadgenerator<br/>Python · Locust"]
 
-    subgraph EKS["EKS · namespace: default · ARM64 노드"]
+    subgraph EKS["EKS · 서비스별 네임스페이스 · ARM64 노드"]
         fe["frontend<br/>Go · :80→8080"]
 
         subgraph browse["상품 탐색"]
@@ -87,7 +87,7 @@ flowchart LR
     end
 
     user -->|"HTTP · port-forward svc/frontend"| fe
-    lg -.->|"HTTP · frontend:80"| fe
+    lg -.->|"HTTP · frontend.frontend.svc.cluster.local:80"| fe
 
     fe --> pc
     fe --> cur
@@ -131,7 +131,7 @@ flowchart LR
 | `:80→8080` | Service 포트 → 컨테이너 포트. frontend와 emailservice만 두 포트가 다름 |
 
 > [!IMPORTANT]
-> - **외부 노출 없음**: `frontend` Service는 `ClusterIP`이며 Ingress/LoadBalancer가 정의되어 있지 않습니다. 접속하려면 `kubectl -n default port-forward svc/frontend 8080:80`을 사용합니다.
+> - **외부 노출 없음**: `frontend` Service는 `ClusterIP`이며 Ingress/LoadBalancer가 정의되어 있지 않습니다. 접속하려면 `kubectl -n frontend port-forward svc/frontend 8080:80`을 사용합니다.
 > - **AWS 연동은 모의 모드가 기본값**: 환경변수가 비어 있으면 productcatalogservice는 이미지에 포함된 `products.json`을 읽고, emailservice는 메일을 보내지 않고 발송을 시뮬레이션합니다. 실제로 연동하려면 Helm values의 환경변수와 [codedeploy/values.yaml](codedeploy/values.yaml)의 `workloads.<서비스>.enabled`(Pod Identity IAM 역할)를 함께 설정하세요.
 > - 트레이싱과 통계는 꺼져 있습니다(`DISABLE_TRACING=1`, `DISABLE_STATS=1`).
 
@@ -231,7 +231,7 @@ flowchart TD
     s3 --> dep
 
     dep -->|"EKS 클러스터가 있을 때만"| runner["배포 실행기 EC2<br/>t3.micro · CodeDeploy agent · Helm"]
-    runner -->|"1. 전체 차트 helm lint/template<br/>2. 순서대로 helm upgrade --install --atomic"| eks["EKS 워크로드 갱신"]
+    runner -->|"1. 전체 차트 helm lint/template<br/>2. 순서대로 helm upgrade --install --create-namespace --atomic"| eks["EKS 워크로드 갱신"]
     ecr -.->|"repo:버전@sha256 pull"| eks
 
     classDef starter fill:#f3e8fd,stroke:#a142f4,color:#333
@@ -270,4 +270,4 @@ flowchart LR
 ```
 
 > [!WARNING]
-> `--atomic`은 서비스별 릴리스 단위로 동작합니다. 중간 서비스에서 배포가 실패하면 앞서 성공한 서비스는 새 버전으로 남으므로 `helm list -n default`로 전체 상태를 확인하세요. 목록에서 제외한 서비스의 기존 릴리스는 자동으로 삭제되지 않습니다.
+> `--atomic`은 서비스별 릴리스 단위로 동작합니다. 중간 서비스에서 배포가 실패하면 앞서 성공한 서비스는 새 버전으로 남으므로 `helm list -A`로 전체 상태를 확인하세요. 목록에서 제외한 서비스의 기존 릴리스는 자동으로 삭제되지 않습니다.
