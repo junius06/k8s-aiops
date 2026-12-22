@@ -12,11 +12,11 @@ terraform {
     }
   }
 
-  backend "s3" {
-    bucket       = "k8s-aiops-terraform"
-    key          = "main-infra/terraform.tfstate"
-    region       = "ap-northeast-2"
-    encrypt      = true
-    use_lockfile = true
-  }
+  # backend "s3" {
+  #   bucket       = "k8s-aiops-terraform"
+  #   key          = "main-infra/terraform.tfstate"
+  #   region       = "ap-northeast-2"
+  #   encrypt      = true
+  #   use_lockfile = true
+  # }
 }
