@@ -1,0 +1,69 @@
+name: EKS lifecycle
+on:
+  workflow_call:
+    inputs:
+      operation:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: eks-lifecycle-dev
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 235
+    environment: eks-dev
+    env:
+      AWS_REGION: ap-northeast-2
+      AWS_PAGER: ''
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: '0'
+      OPERATION: ${{ inputs.operation }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.0
+      - name: Install YAML parser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install PyYAML==6.0.2
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          role-duration-seconds: 14400
+          role-session-name: eks-${{ inputs.operation }}-${{ github.run_id }}
+          inline-session-policy: >-
+            {"Version":"2012-10-17","Statement":[
+              {"Effect":"Allow","Action":"*","Resource":"*"},
+              {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
+              {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
+              {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
+            ]}
+      - name: Prepare isolated Terraform roots
+        run: |
+          export WORK="$RUNNER_TEMP/eks-lifecycle"
+          echo "WORK=$WORK" >> "$GITHUB_ENV"
+          echo "KUBECONFIG=$RUNNER_TEMP/eks-config" >> "$GITHUB_ENV"
+          python3 .github/lifecycle/prepare.py
+      - name: Run ordered lifecycle
+        run: python3 .github/lifecycle/run.py

@@ -1,0 +1,14 @@
+name: start
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  start:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/eks-lifecycle.yml
+    with:
+      operation: start
