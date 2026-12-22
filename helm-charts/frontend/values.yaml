@@ -26,3 +26,5 @@ env:
   SHIPPING_SERVICE_ADDR: shippingservice:50051
   AD_SERVICE_ADDR: adservice:9555
   SHOPPING_ASSISTANT_SERVICE_ADDR: shoppingassistantservice:8080
+  ENV_PLATFORM: aws
+  ENABLE_ASSISTANT: 'false'

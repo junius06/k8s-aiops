@@ -15,3 +15,7 @@ resources:
   limits:
     memory: 512Mi
 port: 3550
+serviceAccountName: productcatalogservice
+env:
+  CATALOG_S3_BUCKET: ''
+  CATALOG_S3_KEY: products.json

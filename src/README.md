@@ -1,6 +1,6 @@
 # Online Boutique 마이크로서비스
 
-Google Cloud의 전자상거래 데모 **Online Boutique**를 `k8s-aiops`에서 빌드하고 테스트하기 위해 가져온 소스 코드입니다. 사용자가 상품을 탐색하고 장바구니에 담아 주문하는 과정을 여러 서비스가 나누어 처리합니다. 결제, 배송, 주문 확인 메일 발송은 모의로 동작합니다.
+Google Cloud의 전자상거래 데모 **Online Boutique**를 `k8s-aiops`에서 빌드하고 테스트하기 위해 가져온 소스 코드입니다. 사용자가 상품을 탐색하고 장바구니에 담아 주문하는 과정을 여러 서비스가 나누어 처리합니다. 기본 설정에서 결제, 배송, 주문 확인 메일 발송은 모의로 동작합니다.
 
 ## 원본 및 라이선스
 
@@ -24,7 +24,7 @@ Google Cloud의 전자상거래 데모 **Online Boutique**를 `k8s-aiops`에서 
 | [emailservice](./emailservice/) | Python | 주문 내역으로 확인 메일을 만들고 발송 과정을 시뮬레이션합니다. |
 | [recommendationservice](./recommendationservice/) | Python | 상품 목록에서 요청에 포함된 상품을 제외한 뒤 무작위로 추천 상품을 고릅니다. |
 | [adservice](./adservice/) | Java | 페이지의 문맥 키워드에 맞는 텍스트 광고를 제공합니다. |
-| [shoppingassistantservice](./shoppingassistantservice/) | Python · Flask | AlloyDB에서 관련 상품을 검색하고 Gemini를 이용해 사용자의 쇼핑 질문에 답합니다. |
+| [shoppingassistantservice](./shoppingassistantservice/) | Python · Flask | Amazon Bedrock으로 상품 목록과 사용자의 질문·이미지를 분석해 상품을 추천합니다. |
 | [loadgenerator](./loadgenerator/) | Python · Locust | 상품 탐색, 장바구니 추가, 주문 등 사용자 행동을 재현해 웹 서비스에 부하를 발생시킵니다. |
 
 ## 주문 요청 흐름
@@ -55,5 +55,23 @@ docker build -t cartservice:local src/cartservice/src
 ```
 
 - 서비스별 빌드 경로는 [원본 skaffold.yaml](https://github.com/GoogleCloudPlatform/microservices-demo/blob/a90a1c8ae12a847ede134c2c2731e7af721cd437/skaffold.yaml)에서 확인할 수 있습니다.
-- [shoppingassistantservice](./shoppingassistantservice/shoppingassistantservice.py)는 실행 시 Google Cloud 프로젝트, AlloyDB, Secret Manager 및 Gemini 접근 설정이 필요합니다. EKS에서 실행할 때도 이 의존성을 별도로 구성해야 합니다.
 - [loadgenerator](./loadgenerator/)는 실제 주문 요청을 반복해서 보냅니다. 부하 테스트 전에 대상 환경을 확인하세요.
+
+## EKS에서 AWS 연동하기
+
+기본 배포는 로컬 상품 JSON, 클러스터 내부 Redis, 모의 이메일을 사용합니다. GCP 계정이나 DB 비밀번호가 필요하지 않습니다. 각 서비스의 설정은 [helm-charts](../helm-charts/) 아래 서비스별 `values.yaml`의 `env`에 있습니다.
+
+| 서비스 | AWS 연동 방법 |
+| --- | --- |
+| shoppingassistantservice | [releases.yaml](../helm-charts/releases.yaml)에서 주석을 해제하고 frontend의 `ENABLE_ASSISTANT`를 `'true'`로 변경합니다. frontend가 카탈로그 전체와 질문, 선택한 JPEG·PNG 이미지를 전달합니다. 작은 데모 카탈로그에 맞춘 방식으로 상품 수가 늘면 입력 토큰과 비용이 증가합니다. |
+| productcatalogservice | 기존 S3 버킷에 [products.json](./productcatalogservice/products.json) 형식으로 업로드하고 `CATALOG_S3_BUCKET`, `CATALOG_S3_KEY`를 지정합니다. 변경한 상품은 Pod 재시작 시 읽습니다. S3를 지정한 상태에서 읽기에 실패하면 시작이 중단됩니다. |
+| cartservice | ElastiCache for Valkey 또는 Redis OSS를 사용하려면 `REDIS_ADDR`를 접속 문자열로 변경합니다. 예시는 `endpoint:6379,ssl=True,abortConnect=False`입니다. 네트워크 접근을 허용하고 인증 정보는 별도 Secret으로 주입하세요. 외부 캐시로 전환한 뒤에는 redis-cart 릴리스를 제외할 수 있습니다. |
+| emailservice | `SES_FROM_ADDRESS`에 해당 리전의 SES에서 검증한 발신 주소를 지정하면 실제로 발송합니다. 부하 테스트 시 비워 두세요. |
+
+### 권한과 배포 순서
+
+1. EKS Pod Identity Agent가 실행 중인지 확인합니다. [codedeploy/values.yaml](../terraform/main-cicd/codedeploy/values.yaml)의 `workloads`에서 사용할 서비스만 활성화하고 S3 객체 또는 SES 발신자 ARN을 지정합니다. Helm 서비스 계정 이름과 서비스 키가 같아야 합니다.
+2. [main-workloads.tf](../terraform/main-cicd/main-workloads.tf)는 대상 클러스터가 있고 배포가 활성화된 경우에 서비스별 역할과 Pod Identity 연결을 생성합니다. `main-cicd`에서 Terraform 변경을 적용한 뒤 새 릴리스를 배포합니다. 기존 Pod에 권한만 연결했다면 Pod를 재시작합니다.
+3. 기본 Bedrock 모델은 `apac.amazon.nova-lite-v1:0`입니다. APAC 내 다른 리전에서 요청을 처리할 수 있습니다. 모델을 변경할 때는 Helm의 `BEDROCK_MODEL_ID`와 IAM의 추론 프로필 및 기반 모델 ARN을 함께 변경하세요. 외부 공개 전에는 요청량과 비용을 제한하세요.
+
+GCP Profiler 에이전트는 제거했습니다. 기존 OpenTelemetry 추적은 `COLLECTOR_SERVICE_ADDR`로 내보낼 수 있습니다. CloudWatch 또는 X-Ray 연동에는 별도의 수집기와 권한이 필요합니다.

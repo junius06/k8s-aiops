@@ -15,3 +15,6 @@ resources:
   limits:
     memory: 512Mi
 port: 8080
+serviceAccountName: shoppingassistantservice
+env:
+  BEDROCK_MODEL_ID: 'apac.amazon.nova-lite-v1:0'

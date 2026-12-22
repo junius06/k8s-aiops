@@ -5,6 +5,14 @@
 {{- if not (and $image.repository $image.tag) }}
 {{- fail (printf "missing image.repository or image.tag for %s" $name) }}
 {{- end }}
+{{- with $spec.serviceAccountName }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ . | quote }}
+automountServiceAccountToken: false
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,6 +25,9 @@ spec:
     metadata:
       labels: {app: {{ $name }}}
     spec:
+      {{- with $spec.serviceAccountName }}
+      serviceAccountName: {{ . | quote }}
+      {{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       nodeSelector: {{ mergeOverwrite (dict) (default dict $spec.nodeSelector) (dict "kubernetes.io/arch" $spec.common.architecture) | toJson }}

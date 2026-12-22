@@ -16,3 +16,6 @@ resources:
     memory: 512Mi
 port: 8080
 servicePort: 5000
+serviceAccountName: emailservice
+env:
+  SES_FROM_ADDRESS: ''

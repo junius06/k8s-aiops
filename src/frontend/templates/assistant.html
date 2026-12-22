@@ -55,7 +55,6 @@
     var baseString;
     reader.onloadend = function () {
       baseString = reader.result;
-      console.log(baseString);
       image = baseString;
     };
     reader.readAsDataURL(file);
@@ -93,9 +92,7 @@
     }
 
     // Construct and render user message
-    console.log("bot button clicked");
     const message = botinput.value;
-    console.log("message: " + message);
     const usermessage = document.createElement("p");
     const userMessageSpan = document.createElement("span");
     const imageDivElement = document.createElement("div");
@@ -117,7 +114,6 @@
     // Disable send button and input field
     botbutton.disabled = true;
     botinput.disabled = true;
-    console.log("bot is typing");
 
     // Construct and render placeholder bot message
     const botMessage = document.createElement("p");
@@ -141,12 +137,10 @@
         image: image
       }),
     });
-    const responseJson = await response.json();
-    console.log(responseJson);
+    const responseJson = response.ok ? await response.json() : {message: "Shopping assistant unavailable. Please try again."};
 
     // Fetch the product IDs from the response
     const extractedIds = extractIdsFromString(responseJson.message);
-    console.log(extractedIds);
 
     // Replace the placeholder bot message text with the real response
     // Making sure to remove any lists or product IDs from that message
@@ -189,7 +183,9 @@
         if (productDescription.length > 350) { // Shorten descriptions that are too long
           productDescription = productDescription.substring(0, 330) + '...';
         }
-        botProductDescription.innerHTML = "<b>" + product["name"] + "</b><br>" + productDescription;
+        const title = document.createElement("b");
+        title.textContent = product["name"];
+        botProductDescription.append(title, document.createElement("br"), productDescription);
         botProductDiv.appendChild(botProductDescription);
 
         // Append main product div into the root products div

@@ -1,15 +1,15 @@
 # 이 파일은 서비스별 Helm 릴리스를 배포할 EKS 설정입니다.
 enabled: auto # auto: apply 시 클러스터 존재 여부로 결정. true: 필수, false: 패키징만
 application:
-  name: "${project}-${env}-eks"
+  name: "${env}-${project}-eks"
   platform: Server # CodeDeploy 에이전트가 실행되는 EC2
   tags: {Component: eks-release}
 group:
-  name: "${project}-${env}-eks-runner"
+  name: "${env}-${project}-eks-runner"
   service_role_arn: null # null이면 AWSCodeDeployRole 연결 역할 생성
   deployment_config: CodeDeployDefault.OneAtATime
   tag_key: CodeDeploy
-  tag_value: "${project}-${env}-eks-runner"
+  tag_value: "${env}-${project}-eks-runner"
   # 단일 실행기에는 IN_PLACE / WITHOUT_TRAFFIC_CONTROL 사용
   outdated_instances_strategy: IGNORE
   rollback_events: [DEPLOYMENT_FAILURE, DEPLOYMENT_STOP_ON_ALARM]
@@ -17,15 +17,32 @@ group:
   ignore_poll_alarm_failure: false
   triggers: [] # [{name: notify, topic_arn: 'arn:aws:sns:...', events: [DeploymentFailure]}]
 runner:
-  subnet_name: "${project}-${env}-${region_name}-sbn-ext-pub-a"
+  subnet_name: "${env}-${project}-${region_name}-sbn-ext-pub-a"
   public_ip: true # 인바운드 없음. NAT가 있는 사설 서브넷은 false
   instance_type: t3.micro # 실행기만 x86_64
   ami_parameter: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
   helm_version: v3.19.0
 eks:
-  cluster: "${project}-${env}-${region_name}-eks-svc-cluster"
+  cluster: "${env}-${project}-${region_name}-eks-svc-cluster-01"
   namespace: default # 미리 존재하는 namespace
   release_prefix: online-boutique
   timeout: 10m
   atomic: true
   history_max: 5
+
+# EKS Pod Identity. 활성화 전 서비스별 Helm values.yaml과 일치시킵니다.
+workloads:
+  shoppingassistantservice:
+    enabled: false
+    action: bedrock:InvokeModel
+    resources:
+      - "arn:aws:bedrock:${region}:${account_id}:inference-profile/apac.amazon.nova-lite-v1:0"
+      - "arn:aws:bedrock:ap-*::foundation-model/amazon.nova-lite-v1:0"
+  productcatalogservice:
+    enabled: false
+    action: s3:GetObject
+    resources: [] # ["arn:aws:s3:::버킷/products.json"]
+  emailservice:
+    enabled: false
+    action: ses:SendEmail
+    resources: [] # ["arn:aws:ses:${region}:${account_id}:identity/검증된발신자"]
