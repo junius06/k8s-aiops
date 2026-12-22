@@ -5,7 +5,7 @@ set -euo pipefail
 # ==========================================
 # 0. 기본 변수 설정
 # ==========================================
-CLUSTER_NAME="dev-mirae-seoul-eks-svc-cluster-01"
+CLUSTER_NAME="dev-aiops-seoul-eks-svc-cluster-01"
 REGION="ap-northeast-2"
 ACCOUNT_ID="181438959968"
 ECR_URI="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
