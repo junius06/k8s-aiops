@@ -1,0 +1,68 @@
+tier: "2-nodes"
+helm_namespace        : "karpenter"
+helm_create_namespace : false
+helm_repository       : ""
+helm_chart            : ""
+helm_chart_version    : ""
+helm_local_chart_path : "karpenter-nodes"
+helm_atomic           : true
+helm_wait             : true
+helm_cleanup_on_fail  : true
+helm_timeout          : 180
+
+helm_values:
+  ec2NodeClasses:
+    ops-ec2-nodeclass:
+      amiFamily: "AL2023"
+      amiSelectorTerms:
+        - id: "ami-0668ce9485e9aece4" # ami-0b98331790eb9bc53 , ami-0668ce9485e9aece4 (ImageBuilder 수동 빌드)
+      # 현재 main-infra/vpc/main.yaml 기준 Public 서브넷 사용 (Private 서브넷 활성화 시 sbn-eks-pri-a/b로 변경)
+      subnetSelectorTerms:
+        - tags:
+            Name: "${env}-${project}-${region_name}-sbn-eks-pub-a"
+        - tags:
+            Name: "${env}-${project}-${region_name}-sbn-eks-pub-b"
+      securityGroupSelectorTerms:
+        - name: "${env}-${project}-${region_name}-sg-eks-worker"
+      # 사전 생성된 Instance Profile 이름 (추후 전용 프로파일로 변경 필요)
+      instanceProfile: "${env}-${project}-${region_name}-role-eks-worker"
+      blockDeviceMappings:
+        - deviceName: "/dev/xvda"
+          ebs:
+            volumeSize: "30Gi"
+            volumeType: "gp3"
+            deleteOnTermination: true
+      # (선택) AWS EC2 인스턴스 자체에 붙일 태그가 필요하다면 아래 주석 해제
+      # tags:
+      #   Name: "${env}-${project}-${region_name}-eks-ops-node-01"
+  nodePools:
+    ops-nodepool:
+      nodeClassRefName: "ops-ec2-nodeclass"
+      labels:
+        Name: "${env}-${project}-${region_name}-eks-ops-node-01"
+      requirements:
+        - key: "topology.kubernetes.io/zone"
+          operator: "In"
+          values:
+            - "${region}a"
+            - "${region}b"
+        - key: "karpenter.k8s.aws/instance-family"
+          operator: "In"
+          values:
+            - "t3"
+        - key: "karpenter.k8s.aws/instance-size"
+          operator: "NotIn"
+          values:
+            - "micro"
+            - "small"
+            - "large"
+        - key: "karpenter.sh/capacity-type"
+          operator: "In"
+          values:
+            - "on-demand"
+      # (선택) 필요 시 리소스 상한 및 축소 정책 추가
+      # limits:
+      #   cpu: "100"
+      # disruption:
+      #   consolidationPolicy: WhenEmptyOrUnderutilized
+      #   consolidateAfter: 1m

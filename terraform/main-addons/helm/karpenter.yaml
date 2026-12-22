@@ -1,0 +1,39 @@
+tier: "1-core"
+helm_namespace        : "karpenter"
+helm_create_namespace : true
+helm_repository       : ""
+helm_chart            : ""
+helm_chart_version    : ""
+helm_local_chart_path : "karpenter"
+helm_atomic           : true
+helm_wait             : true
+helm_cleanup_on_fail  : true
+helm_timeout          : 180
+
+helm_values:
+  serviceAccount:
+    create: true
+    name: "karpenter"
+  replicas: 1
+  tolerations:
+    - key: "role"
+      operator: "Equal"
+      value: "karpenter"
+      effect: "NoSchedule"
+    - key: CriticalAddonsOnly
+      operator: Exists
+  controller:
+    image:
+      repository: "public.ecr.aws/karpenter/controller"
+      tag: "1.14.1"
+      digest: "sha256:445baefaaa689029cc12ac1f659b916b0b82fb14308ce536f8521fcf079116fa"
+    resources:
+      requests:
+        cpu: 101m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  settings:
+    clusterName: "${cluster_name}"
+    isolatedVPC: false

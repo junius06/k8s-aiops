@@ -9,19 +9,19 @@ public_nat_gateway_subnets: []
 public_subnet:
   - subnet_cidr: "10.200.0.0/24"
     tags:
-      Name: "${env}-${project}-${region_name}-sbn-ext-pub-a"
+      Name: "${env}-${project}-${region_name}-sbn-eks-pub-a"
       kubernetes.io/role/elb: "1"
   - subnet_cidr: "10.200.1.0/24"
     tags:
-      Name: "${env}-${project}-${region_name}-sbn-ext-pub-b"
+      Name: "${env}-${project}-${region_name}-sbn-eks-pub-b"
       kubernetes.io/role/elb: "1"
-private_subnet:
-  - subnet_cidr: "10.200.2.0/24"
-    tags:
-      Name: "${env}-${project}-${region_name}-sbn-eks-pri-a"
-      kubernetes.io/role/internal-elb: "1"
-  - subnet_cidr: "10.200.3.0/24"
-    tags:
-      Name: "${env}-${project}-${region_name}-sbn-eks-pri-b"
-      kubernetes.io/role/internal-elb: "1"
+private_subnet: []
+  # - subnet_cidr: "10.200.2.0/24"
+  #   tags:
+  #     Name: "${env}-${project}-${region_name}-sbn-eks-pri-a"
+  #     kubernetes.io/role/internal-elb: "1"
+  # - subnet_cidr: "10.200.3.0/24"
+  #   tags:
+  #     Name: "${env}-${project}-${region_name}-sbn-eks-pri-b"
+  #     kubernetes.io/role/internal-elb: "1"
 vpc_flow_log_s3_name: ""

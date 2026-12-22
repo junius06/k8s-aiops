@@ -1,0 +1,6 @@
+image:
+  repository: nginx:stable-trixie
+  tag: latest
+  pullPolicy: IfNotPresent
+
+containerPort: 80

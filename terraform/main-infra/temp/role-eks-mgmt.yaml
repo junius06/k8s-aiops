@@ -1,0 +1,68 @@
+##################################
+# IAM Role
+##################################
+iam_role_name : "${env}-${project}-${region_code}-role-eks-mgmt"
+iam_instance_profile_role: "true" # 인스턴스 프로파일 허용 룰룰
+iam_assume_role_policy : {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "sts:AssumeRole"
+            ],
+            "Principal": {
+                "Service": [
+                    "ec2.amazonaws.com"
+                ]
+            }
+        }
+    ]
+}
+##################################
+# IAM Policy(Managed)
+##################################
+iam_managed_policy:
+- "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+- "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser"
+##################################
+# IAM Policy(Custom)
+##################################
+iam_custom_policy:
+- iam_custom_policy_name        : "${env}-${project}-${region_code}-pol-eks-mgmt"
+  iam_custom_policy_description : "${env}-${project}-${region_code}-pol-eks-mgmt"
+  iam_custom_policy             : {
+	"Version": "2012-10-17",
+	"Statement": [
+		{
+			"Sid": "VisualEditor0",
+			"Effect": "Allow",
+			"Action": [
+				"eks:ListEksAnywhereSubscriptions",
+				"eks:DescribeAddonConfiguration",
+				"eks:CreateEksAnywhereSubscription",
+				"eks:ListAccessPolicies",
+				"eks:ListClusters",
+				"eks:DescribeAddonVersions",
+				"eks:RegisterCluster",
+				"eks:CreateCluster"
+			],
+			"Resource": "*"
+		},
+		{
+			"Sid": "VisualEditor1",
+			"Effect": "Allow",
+			"Action": "eks:*",
+			"Resource": [
+				"arn:aws:eks:*:${account_id}:eks-anywhere-subscription/*",
+				"arn:aws:eks:*:${account_id}:podidentityassociation/*/*",
+				"arn:aws:eks:*:${account_id}:fargateprofile/*/*/*",
+				"arn:aws:eks:*:${account_id}:identityproviderconfig/*/*/*/*",
+				"arn:aws:eks:*:${account_id}:cluster/*",
+				"arn:aws:eks:*:${account_id}:access-entry/*/*/*/*/*",
+				"arn:aws:eks:*:${account_id}:nodegroup/*/*/*",
+				"arn:aws:eks:*:${account_id}:addon/*/*/*"
+			]
+		}
+	]
+}

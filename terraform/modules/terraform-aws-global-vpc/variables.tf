@@ -26,8 +26,9 @@ variable "enable_dns_hostnames" {
 variable "public_subnet" {
   description = "Map of public subnets"
   type = list(object({
-    subnet_cidr = string
-    tags        = map(string)
+    subnet_cidr             = string
+    map_public_ip_on_launch = optional(bool, true)
+    tags                    = map(string)
   }))
 }
 

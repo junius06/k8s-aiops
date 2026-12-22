@@ -1,30 +1,21 @@
 id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule_description
-1,${env}-${project}-${region_name}-sg-eks-mgmt,ingress,22,22,TCP,0.0.0.0/0,,,EKS MGMT Instance SSH Connect
-3,${env}-${project}-${region_name}-sg-eks-mgmt,egress,443,443,TCP,0.0.0.0/0,,,EKS MGMT Instance to EKS Cluster(API) & Internet
-
-100,${env}-${project}-${region_name}-sg-eks-cluster,ingress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-mgmt,,EKS MGMT Instance to EKS Cluster(API)
+100,${env}-${project}-${region_name}-sg-eks-cluster,ingress,443,443,TCP,0.0.0.0/0,,,Laptop to EKS Cluster(API)
 101,${env}-${project}-${region_name}-sg-eks-cluster,ingress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to EKS Cluster(API)
 102,${env}-${project}-${region_name}-sg-eks-cluster,egress,10250,10250,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(Kubelet)
 103,${env}-${project}-${region_name}-sg-eks-cluster,ingress,53,53,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to EKS Cluster DNS - TCP
 104,${env}-${project}-${region_name}-sg-eks-cluster,ingress,53,53,UDP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to EKS Cluster DNS - UDP
+105,${env}-${project}-${region_name}-sg-eks-cluster,egress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(ALB Controller Webhook)
 
 201,${env}-${project}-${region_name}-sg-eks-worker,ingress,10250,10250,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(Kubelet)
 203,${env}-${project}-${region_name}-sg-eks-worker,ingress,-1,-1,-1,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to Node Connect
 204,${env}-${project}-${region_name}-sg-eks-worker,egress,-1,-1,-1,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to Node Connect
 205,${env}-${project}-${region_name}-sg-eks-worker,egress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Node to EKS Cluster(API)
-206,${env}-${project}-${region_name}-sg-eks-worker,egress,443,443,TCP,,${env}-${project}-${region_name}-sg-vpce,,EKS Node to VPC Endpoint
-206,${env}-${project}-${region_name}-sg-eks-worker,egress,443,443,TCP,,,pl-78a54011,EKS Node to VPC Endpoint(S3)
 208,${env}-${project}-${region_name}-sg-eks-worker,egress,53,53,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Node to EKS Cluster DNS - TCP
 209,${env}-${project}-${region_name}-sg-eks-worker,egress,53,53,UDP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Node to EKS Cluster DNS - UDP
-
-400,${env}-${project}-${region_name}-sg-vpce,ingress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to VPC Endpoint
-401,${env}-${project}-${region_name}-sg-vpce,ingress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-mgmt,,EKS Node to VPC Endpoint - SSM Connect
-
-501,${env}-${project}-${region_name}-sg-eks-cluster,ingress,443,443,TCP,0.0.0.0/0,,,Local PC to EKS Cluster(API) - Helm Provisioning
-
-105,${env}-${project}-${region_name}-sg-eks-cluster,egress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(ALB Controller Webhook)
-210,${env}-${project}-${region_name}-sg-eks-worker,ingress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(ALB Controller Webhook)
-211,${env}-${project}-${region_name}-sg-eks-worker,ingress,8080,8080,TCP,,${env}-${project}-${region_name}-sg-alb,,ALB to EKS Node(Ingress)
-
+210,${env}-${project}-${region_name}-sg-eks-worker,egress,443,443,TCP,0.0.0.0/0,,,EKS Node to AWS APIs and ECR (HTTPS)
+211,${env}-${project}-${region_name}-sg-eks-worker,egress,53,53,UDP,10.200.0.2/32,,,EKS Node to VPC DNS Resolver (UDP)
+212,${env}-${project}-${region_name}-sg-eks-worker,egress,53,53,TCP,10.200.0.2/32,,,EKS Node to VPC DNS Resolver (TCP)
+213,${env}-${project}-${region_name}-sg-eks-worker,ingress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(ALB Controller Webhook)
+214,${env}-${project}-${region_name}-sg-eks-worker,ingress,8080,8080,TCP,,${env}-${project}-${region_name}-sg-alb,,ALB to EKS Node(Ingress)
 300,${env}-${project}-${region_name}-sg-alb,ingress,80,80,TCP,0.0.0.0/0,,,Internet to ALB
 301,${env}-${project}-${region_name}-sg-alb,egress,8080,8080,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,ALB to EKS Node(ArgoCD)

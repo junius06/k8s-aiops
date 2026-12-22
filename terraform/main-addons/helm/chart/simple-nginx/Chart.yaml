@@ -1,0 +1,6 @@
+apiVersion: v2
+name: simple-nginx
+description: Simple Nginx Deployment chart for Terraform helm_release test
+type: application
+version: 0.1.0
+appVersion: "latest"

@@ -1,0 +1,5 @@
+region      = "ap-northeast-2"
+env         = "dev"
+project     = "mirae"
+region_name = "seoul"
+account_id  = "355606404223"

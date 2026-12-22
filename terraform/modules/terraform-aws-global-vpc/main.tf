@@ -89,7 +89,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.this.id
   cidr_block              = each.value.subnet_cidr
   availability_zone       = "${var.region}${substr(each.key, -1, 1)}" # 서브넷 끝 자리 a,c를 기준으로 존 설정
-  map_public_ip_on_launch = false
+  map_public_ip_on_launch = each.value.map_public_ip_on_launch
   tags                    = each.value.tags
 }
 

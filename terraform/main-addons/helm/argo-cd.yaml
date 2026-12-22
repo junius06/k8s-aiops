@@ -1,0 +1,49 @@
+tier: "4-apps"
+helm_namespace        : "argo-cd"
+helm_create_namespace : true
+helm_repository       : ""
+helm_chart            : ""
+helm_chart_version    : ""
+helm_local_chart_path : "argo-cd"
+helm_atomic           : true
+helm_wait             : true
+helm_cleanup_on_fail  : true
+helm_timeout          : 600
+
+helm_values:
+  global:
+    domain: ""
+    image:
+      repository: "quay.io/argoproj/argocd"
+      tag: "v3.6.3"
+  configs:
+    cm:
+      accounts.devops: apiKey, login
+      accounts.readonly-user: login
+    params:
+      server.rootpath: /argocd
+      server.insecure: true
+  dex:
+    enabled: true
+    image:
+      repository: "ghcr.io/dexidp/dex"
+      tag: "v2.46.1"
+  redis:
+    image:
+      repository: "public.ecr.aws/docker/library/redis"
+      tag: "8.6.4-alpine"
+  server:
+    ingress:
+      enabled: true
+      controller: generic
+      ingressClassName: "alb"
+      hostname: ""
+      path: /argocd
+      annotations:
+        alb.ingress.kubernetes.io/load-balancer-name: "${env}-${project}-${region_name}-alb-ext"
+        alb.ingress.kubernetes.io/scheme: "internet-facing"
+        alb.ingress.kubernetes.io/subnets: "${env}-${project}-${region_name}-sbn-eks-pub-a, ${env}-${project}-${region_name}-sbn-eks-pub-b"
+        alb.ingress.kubernetes.io/security-groups: "${env}-${project}-${region_name}-sg-alb"
+        alb.ingress.kubernetes.io/target-type: "ip"
+        alb.ingress.kubernetes.io/backend-protocol: "HTTP"
+        alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'

@@ -1,0 +1,21 @@
+tier: "3-controllers"
+helm_namespace        : "aws-load-balancer"
+helm_create_namespace : true
+helm_repository       : ""
+helm_chart            : ""
+helm_chart_version    : ""
+helm_local_chart_path : "aws-load-balancer-controller"
+helm_atomic           : true
+helm_wait             : true
+helm_cleanup_on_fail  : true
+helm_timeout          : 600
+
+helm_values:
+  replicaCount: 1
+  image:
+    repository: "public.ecr.aws/eks/aws-load-balancer-controller"
+    tag: "v3.7.0"
+  clusterName: "${cluster_name}"
+  region: "${region}"
+  vpcTags:
+    Name: "${env}-${project}-${region_name}-vpc"

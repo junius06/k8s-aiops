@@ -1,0 +1,34 @@
+{{- range $name, $nc := .Values.ec2NodeClasses }}
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: {{ $name }}
+spec:
+  amiFamily: {{ $nc.amiFamily | quote }}
+  {{- with $nc.amiSelectorTerms }}
+  amiSelectorTerms:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $nc.subnetSelectorTerms }}
+  subnetSelectorTerms:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $nc.securityGroupSelectorTerms }}
+  securityGroupSelectorTerms:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if $nc.instanceProfile }}
+  instanceProfile: {{ $nc.instanceProfile | quote }}
+  {{- else if $nc.role }}
+  role: {{ $nc.role | quote }}
+  {{- end }}
+  {{- with $nc.blockDeviceMappings }}
+  blockDeviceMappings:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $nc.tags }}
+  tags:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
