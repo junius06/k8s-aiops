@@ -2,6 +2,10 @@
 {{- if not (has .Values.ingress.scheme (list "internal" "internet-facing")) }}
 {{- fail "ingress.scheme must be internal or internet-facing" }}
 {{- end }}
+{{- $ports := .Values.ingress.listenPorts -}}
+{{- if .Values.ingress.certificateArn -}}
+{{- $ports = append $ports (dict "HTTPS" 443) -}}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -10,7 +14,11 @@ metadata:
   annotations:
     alb.ingress.kubernetes.io/scheme: {{ .Values.ingress.scheme | quote }}
     alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/listen-ports: {{ .Values.ingress.listenPorts | toJson | quote }}
+    alb.ingress.kubernetes.io/listen-ports: {{ $ports | toJson | quote }}
+    {{- with .Values.ingress.certificateArn }}
+    alb.ingress.kubernetes.io/certificate-arn: {{ . | quote }}
+    {{- end }}
+    alb.ingress.kubernetes.io/inbound-cidrs: {{ .Values.ingress.inboundCidrs | quote }}
     alb.ingress.kubernetes.io/backend-protocol: HTTP
     alb.ingress.kubernetes.io/healthcheck-path: {{ .Values.ingress.healthCheckPath | quote }}
     {{- with .Values.ingress.subnets }}

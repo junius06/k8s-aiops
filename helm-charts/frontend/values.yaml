@@ -29,12 +29,14 @@ env:
   ENV_PLATFORM: aws
   ENABLE_ASSISTANT: 'false'
 
-# 공개 HTTP 80으로 frontend만 노출합니다.
+# ACM 인증서가 설정되면 HTTPS 443과 HTTP 80 리스너를 사용합니다.
 ingress:
   enabled: true
   scheme: internet-facing
+  certificateArn: '' # HTTPS를 사용하려면 같은 리전의 ACM 인증서 ARN 지정
   listenPorts:
     - HTTP: 80
+  inboundCidrs: 0.0.0.0/0
   healthCheckPath: /_healthz
   subnets: [] # 서로 다른 AZ의 서브넷 ID 또는 Name 태그. 빈 목록은 자동 탐색
   securityGroups: [] # 빈 목록은 컨트롤러가 관리
