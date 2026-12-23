@@ -8,7 +8,7 @@ helm_local_chart_path : "karpenter-nodes"
 helm_atomic           : true
 helm_wait             : true
 helm_cleanup_on_fail  : true
-helm_timeout          : 180
+helm_timeout          : 600
 
 helm_values:
   ec2NodeClasses:
