@@ -29,3 +29,5 @@ id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule
 402,${env}-${project}-${region_name}-sg-eks-mgmt,egress,53,53,UDP,10.200.0.2/32,,,EKS Mgmt EC2 to VPC DNS Resolver (UDP)
 403,${env}-${project}-${region_name}-sg-eks-mgmt,egress,53,53,TCP,10.200.0.2/32,,,EKS Mgmt EC2 to VPC DNS Resolver (TCP)
 404,${env}-${project}-${region_name}-sg-eks-mgmt,egress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Mgmt EC2 to EKS Cluster(API)
+405,${env}-${project}-${region_name}-sg-eks-mgmt,ingress,22,22,TCP,183.96.110.101/32,,,joo Laptop to EKS MGMT EC2
+406,${env}-${project}-${region_name}-sg-eks-mgmt,ingress,22,22,TCP,175.193.120.55/32,,,min Laptop to EKS MGMT EC2
