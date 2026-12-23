@@ -7,28 +7,21 @@ variable "name" { type = string }
 variable "detect_changes" { type = bool }
 variable "execution_mode" { type = string }
 variable "artifact_bucket_name" { type = string }
-variable "artifact_bucket_arn" { type = string }
+
 variable "connection_arn" { type = string }
 variable "repository_id" { type = string }
 variable "branch_name" { type = string }
 variable "build_project_name" { type = string }
-variable "build_project_arn" { type = string }
+
 variable "deploy_enabled" { type = bool }
 variable "deploy_app_name" { type = string }
 variable "deploy_group_name" { type = string }
-variable "deploy_app_arn" { type = string }
-variable "deploy_group_arn" { type = string }
-resource "aws_iam_role" "this" {
-  name               = "${var.name}-codepipeline"
-  assume_role_policy = data.aws_iam_policy_document.assume.json
-}
-resource "aws_iam_role_policy" "this" {
-  role   = aws_iam_role.this.id
-  policy = data.aws_iam_policy_document.permissions.json
-}
+
+
+variable "role_arn" { type = string }
 resource "aws_codepipeline" "this" {
   name           = var.name
-  role_arn       = aws_iam_role.this.arn
+  role_arn       = var.role_arn
   pipeline_type  = "V2"
   execution_mode = var.execution_mode
   variable { name = "ReleaseVersion" }
@@ -93,7 +86,7 @@ resource "aws_codepipeline" "this" {
       }
     }
   }
-  depends_on = [aws_iam_role_policy.this]
+
 }
 output "name" { value = aws_codepipeline.this.name }
 

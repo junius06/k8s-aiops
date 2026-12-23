@@ -6,7 +6,6 @@ application:
   tags: {Component: eks-release}
 group:
   name: "${env}-${project}-eks-runner"
-  service_role_arn: null # null이면 AWSCodeDeployRole 연결 역할 생성
   deployment_config: CodeDeployDefault.OneAtATime
   tag_key: CodeDeploy
   tag_value: "${env}-${project}-eks-runner"

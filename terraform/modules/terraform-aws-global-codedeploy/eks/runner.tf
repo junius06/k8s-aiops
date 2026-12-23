@@ -12,19 +12,10 @@ data "aws_subnet" "runner" {
   vpc_id = data.aws_eks_cluster.target[0].vpc_config[0].vpc_id
   tags   = { Name = local.runner.subnet_name }
 }
-resource "aws_iam_role" "runner" {
-  count = var.config.enabled ? 1 : 0
-
-  name = "${local.app.name}-runner"
-  assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }]
-  })
-}
 resource "aws_iam_role_policy" "runner" {
   count = var.config.enabled ? 1 : 0
 
-  role = aws_iam_role.runner[0].id
+  role = var.role.name
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -36,13 +27,13 @@ resource "aws_iam_role_policy" "runner" {
 resource "aws_iam_instance_profile" "runner" {
   count = var.config.enabled ? 1 : 0
 
-  role = aws_iam_role.runner[0].name
+  role = var.role.name
 }
 resource "aws_eks_access_entry" "runner" {
   count = var.config.enabled ? 1 : 0
 
   cluster_name      = data.aws_eks_cluster.target[0].name
-  principal_arn     = aws_iam_role.runner[0].arn
+  principal_arn     = var.role.arn
   kubernetes_groups = [var.config.namespace_group]
   lifecycle {
     precondition {

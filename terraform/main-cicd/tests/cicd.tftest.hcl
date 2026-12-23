@@ -1,5 +1,6 @@
 mock_provider "kubernetes" {}
 mock_provider "aws" {
+  mock_data "aws_iam_role" { defaults = { arn = "arn:aws:iam::123456789012:role/mock-cicd" } }
   mock_data "aws_eks_clusters" { defaults = { names = [] } }
   mock_data "aws_eks_cluster" {
     defaults = {

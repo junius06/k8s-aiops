@@ -1,5 +1,19 @@
 # AWS CI/CD
 
+## EKS 배포 순서
+
+GitHub Actions의 `start`는 각 단계가 성공하면 다음 단계로 진행합니다.
+
+1. `main-infra`에서 `terraform apply` 후 EKS 노드와 CoreDNS 준비를 기다립니다.
+2. `main-addons`에서 `terraform apply` 후 AWS Load Balancer Controller 준비를 기다립니다.
+3. `main-cicd`에서 `terraform apply` 후 CodePipeline을 실행합니다.
+
+## IAM 역할 준비
+
+먼저 main-infra를 적용해 `{env}-{project}-{region_name}-role-{codebuild,codedeploy,codepipeline}` 역할과 정책을 준비합니다. main-cicd는 이름으로 세 역할을 조회합니다. CodeBuild는 서비스 빌드, 패키징, 태그 트리거에 같은 역할을 사용합니다. CodeDeploy 역할은 EC2 실행기와 공유하며 main-cicd에서 실행기용 인스턴스 프로파일과 인라인 정책을 관리합니다.
+
+기존 main-cicd state가 관리하던 개별 역할은 전환 시 삭제 대상으로 표시될 수 있습니다. 적용 전에 plan에서 다른 사용처가 없는지 확인하세요. 선택적 Pod Identity를 켜면 해당 서비스의 기존 `{project}-{env}-{region_name}-{service}-pod` 역할과 Pod Identity 신뢰 정책이 필요합니다.
+
 [Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드하고 Git 태그로 릴리스합니다. **첫 전체 `terraform apply`가 0.1.0 릴리스를 한 번 시작합니다.** [CodeDeploy 설정](codedeploy/values.yaml)의 기본값 `enabled: auto`는 적용 시 대상 EKS를 조회합니다. 클러스터가 있으면 승인 없이 배포하고, 없으면 S3 패키징까지 진행합니다.
 
 모든 서비스가 `application` 네임스페이스를 공유합니다. 기존 환경은 [네임스페이스 전환 절차](codedeploy/README.md#application-네임스페이스로-전환)에 따라 Terraform 권한 변경을 먼저 적용하고 새 Git 태그로 배포하세요.

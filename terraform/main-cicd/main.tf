@@ -1,3 +1,8 @@
+data "aws_iam_role" "cicd" {
+  for_each = toset(["codebuild", "codedeploy", "codepipeline"])
+  name     = "${var.env}-${var.project}-${var.region_name}-role-${each.key}"
+}
+
 ################
 # Code Build
 ################
@@ -52,6 +57,7 @@ module "eks_release" {
   pipeline_names = [for p in local.codepipelines : p.project_name]
   source         = "../modules/terraform-aws-global-codedeploy/eks"
   config         = local.release
+  role           = data.aws_iam_role.cicd["codedeploy"]
   region         = var.region
   bucket_arn     = try(module.artifact_store[0].arn, null)
 }
@@ -112,21 +118,18 @@ module "artifact_store" {
 module "codepipeline" {
   for_each             = local.codepipelines
   detect_changes       = false
+  role_arn             = data.aws_iam_role.cicd["codepipeline"].arn
   execution_mode       = each.value.execution_mode
   source               = "../modules/terraform-aws-global-codepipeline"
   name                 = each.value.project_name
   artifact_bucket_name = module.artifact_store[0].name
-  artifact_bucket_arn  = module.artifact_store[0].arn
   connection_arn       = local.pipeline_sources[each.key].connection
   repository_id        = local.pipeline_sources[each.key].repository
   branch_name          = local.pipeline_sources[each.key].branch
   build_project_name   = module.package[each.key].name
-  build_project_arn    = module.package[each.key].arn
   deploy_enabled       = local.release.enabled
   deploy_app_name      = module.eks_release[0].application
   deploy_group_name    = module.eks_release[0].group
-  deploy_app_arn       = module.eks_release[0].app_arn
-  deploy_group_arn     = module.eks_release[0].group_arn
 }
 
 # 서비스 프로젝트가 이미 존재하더라도 최초 전체 적용에서 한 번 실행한다.
@@ -168,7 +171,8 @@ module "release_trigger" {
   artifact_bucket_arn  = null
   pipeline_start_arn   = module.codepipeline[each.key].arn
   project = {
-    build_name = "${each.value.project_name}-trigger"
+    service_role = data.aws_iam_role.cicd["codebuild"].arn
+    build_name   = "${each.value.project_name}-trigger"
     sources = { source1 = {
       source_provider = "GITHUB"
       repository      = "https://github.com/${local.pipeline_sources[each.key].repository}.git"
@@ -195,6 +199,7 @@ module "package" {
     repositories = [for k, spec in local.release_projects : aws_ecr_repository.build[k].arn]
   }
   project = {
+    service_role  = data.aws_iam_role.cicd["codebuild"].arn
     build_name    = each.value.package.name
     build_timeout = 120
     sources       = { source1 = { source_provider = "CODEPIPELINE" } }
@@ -223,29 +228,14 @@ module "package" {
 ################
 # Workloads
 ################
-resource "aws_iam_role" "workload" {
+data "aws_iam_role" "workload" {
   for_each = local.workload_permissions
   name     = "${var.project}-${var.env}-${var.region_name}-${each.key}-pod"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "pods.eks.amazonaws.com" }
-      Action    = ["sts:AssumeRole", "sts:TagSession"]
-      Condition = {
-        StringEquals = {
-          "aws:RequestTag/eks-cluster-name"           = local.release.eks.cluster
-          "aws:RequestTag/kubernetes-namespace"       = one(local.service_namespaces)
-          "aws:RequestTag/kubernetes-service-account" = each.key
-        }
-      }
-    }]
-  })
 }
 
 resource "aws_iam_role_policy" "workload" {
   for_each = local.workload_permissions
-  role     = aws_iam_role.workload[each.key].id
+  role     = data.aws_iam_role.workload[each.key].id
   name     = each.key
   policy = jsonencode({
     Version   = "2012-10-17"
@@ -264,6 +254,6 @@ resource "aws_eks_pod_identity_association" "workload" {
   cluster_name    = local.release.eks.cluster
   namespace       = one(local.service_namespaces)
   service_account = each.key
-  role_arn        = aws_iam_role.workload[each.key].arn
+  role_arn        = data.aws_iam_role.workload[each.key].arn
   depends_on      = [aws_iam_role_policy.workload]
 }

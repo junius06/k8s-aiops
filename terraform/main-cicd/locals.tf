@@ -42,8 +42,7 @@ locals {
   )
   environments = {
     for k, o in local.options : k => {
-      service_role   = local.codebuilds[k].service_role.create ? null : local.codebuilds[k].service_role.role_arn
-      role_name      = local.codebuilds[k].service_role.create ? try(local.codebuilds[k].service_role.role_name, null) : null
+      service_role   = data.aws_iam_role.cicd["codebuild"].arn
       auto_retry     = try(o.auto_retry, 0)
       build_timeout  = try(o.time_limit.hours * 60 + o.time_limit.minutes, 60)
       queued_timeout = try(o.time_limit_while_waiting.hours * 60 + o.time_limit_while_waiting.minutes, 480)

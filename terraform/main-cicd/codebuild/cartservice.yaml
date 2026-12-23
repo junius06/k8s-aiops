@@ -54,10 +54,6 @@ ec2:
     image_version: latest
     gpu_enhanced_system: false
 
-service_role:
-  create: true
-  role_name: "${env}-${project}-cartservice-codebuild"
-
 additional_options:
   auto_retry: 0
   time_limit: { hours: 1, minutes: 0 }

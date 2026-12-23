@@ -147,10 +147,7 @@ lambda_micro_vm:
   runtime: "Python" # Python, Node.js, Java, Go, .NET, Ruby, Rust
   Version: "3.15" # 호환되는 버전 확인하여 입력, 미입력시 AWS Console 기본값으로 설정
 
-service_role:
-  create: true # true일 경우 새 서비스 역할 생성, false일 경우 기존 서비스 역할 선택
-  role_name: "k8s-codebuild-role" # true일 경우 생성할 service_role 이름
-  role_arn: "" # false일 경우 존재하는 service_role의 arn
+# 서비스 역할은 main-infra의 공통 CodeBuild 역할을 사용합니다.
 
 # 추가 구성
 additional_options:

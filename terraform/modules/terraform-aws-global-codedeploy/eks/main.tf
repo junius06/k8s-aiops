@@ -2,24 +2,13 @@ variable "config" { type = any }
 variable "region" { type = string }
 variable "bucket_arn" { type = string }
 locals {
-  app         = var.config.application
-  group       = var.config.group
-  runner      = var.config.runner
-  eks         = var.config.eks
-  create_role = local.group.service_role_arn == null
+  app    = var.config.application
+  group  = var.config.group
+  runner = var.config.runner
+  eks    = var.config.eks
 }
-resource "aws_iam_role" "deploy" {
-  count = local.create_role ? 1 : 0
-  name  = "${local.app.name}-codedeploy"
-  assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Principal = { Service = "codedeploy.amazonaws.com" }, Action = "sts:AssumeRole" }]
-  })
-}
-resource "aws_iam_role_policy_attachment" "deploy" {
-  count      = local.create_role ? 1 : 0
-  role       = aws_iam_role.deploy[0].name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSCodeDeployRole"
+variable "role" {
+  type = object({ name = string, arn = string })
 }
 resource "aws_codedeploy_app" "this" {
   name             = local.app.name
@@ -35,7 +24,7 @@ resource "aws_codedeploy_app" "this" {
 resource "aws_codedeploy_deployment_group" "this" {
   app_name                    = aws_codedeploy_app.this.name
   deployment_group_name       = local.group.name
-  service_role_arn            = local.create_role ? aws_iam_role.deploy[0].arn : local.group.service_role_arn
+  service_role_arn            = var.role.arn
   deployment_config_name      = local.group.deployment_config
   outdated_instances_strategy = local.group.outdated_instances_strategy
   tags                        = local.app.tags
@@ -68,7 +57,7 @@ resource "aws_codedeploy_deployment_group" "this" {
       trigger_events     = trigger_configuration.value.events
     }
   }
-  depends_on = [aws_iam_role_policy_attachment.deploy]
+
 }
 output "application" { value = aws_codedeploy_app.this.name }
 output "group" { value = aws_codedeploy_deployment_group.this.deployment_group_name }

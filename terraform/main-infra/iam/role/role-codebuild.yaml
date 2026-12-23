@@ -29,12 +29,27 @@ iam_custom_policy:
     "Version": "2012-10-17",
     "Statement": [
         {
+            "Effect": "Allow",
+            "Action": "ecr:GetAuthorizationToken",
+            "Resource": "*"
+        },
+        {
+            "Effect": "Allow",
+            "Action": ["codeconnections:GetConnection", "codeconnections:GetConnectionToken", "codeconnections:UseConnection"],
+            "Resource": "arn:aws:codeconnections:${region}:${account_id}:connection/f4b52093-8d16-443b-88a5-2ff4eb0f5564"
+        },
+        {
+            "Effect": "Allow",
+            "Action": "codepipeline:StartPipelineExecution",
+            "Resource": "arn:aws:codepipeline:${region}:${account_id}:${env}-${project}-release"
+        },
+        {
             "Action": [
                 "logs:PutLogEvents",
                 "logs:CreateLogStream"
             ],
             "Effect": "Allow",
-            "Resource": "arn:aws:logs:${region_name}:${account_id}:log-group:/aws/codebuild/${env}-${project}-package:*"
+            "Resource": "arn:aws:logs:${region}:${account_id}:log-group:/aws/codebuild/${env}-${project}-*:*"
         },
         {
             "Action": [
@@ -43,7 +58,7 @@ iam_custom_policy:
                 "s3:GetObject"
             ],
             "Effect": "Allow",
-            "Resource": "arn:aws:s3:::cicd-artifacts-f83952b84c28dee7afddfb8c89/*"
+            "Resource": "arn:aws:s3:::k8s-aiops-artifacts/*"
         },
         {
             "Action": [
@@ -51,7 +66,7 @@ iam_custom_policy:
                 "s3:GetBucketLocation"
             ],
             "Effect": "Allow",
-            "Resource": "arn:aws:s3:::cicd-artifacts-f83952b84c28dee7afddfb8c89"
+            "Resource": "arn:aws:s3:::k8s-aiops-artifacts"
         },
         {
             "Action": [
@@ -60,17 +75,18 @@ iam_custom_policy:
             ],
             "Effect": "Allow",
             "Resource": [
-                "arn:aws:codebuild:${region_name}:${account_id}:project/${env}-${project}-*"
+                "arn:aws:codebuild:${region}:${account_id}:project/${env}-${project}-*"
             ]
         },
         {
             "Action": [
-                "ecr:PutImage",
+                "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload",
+                "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage",
                 "ecr:BatchGetImage"
             ],
             "Effect": "Allow",
             "Resource": [
-                "arn:aws:ecr:${region_name}:${account_id}:repository/${env}-${project}-*"
+                "arn:aws:ecr:${region}:${account_id}:repository/${env}-${project}-*"
             ]
         }
     ]
