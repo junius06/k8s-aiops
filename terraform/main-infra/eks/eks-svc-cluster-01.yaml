@@ -112,7 +112,7 @@ eks_cluster_iam_access:
     scope_type: "cluster"
     namespaces: []
     kubernetes_groups: []
-  - iam_arn: "arn:aws:iam::${account_id}:role/dev-k8s-aiops-githubActions-role"
+  - iam_arn: "arn:aws:iam::${account_id}:role/dev-k8s-githubActions-role"
     policy_arn: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
     scope_type: "cluster"
     namespaces: []

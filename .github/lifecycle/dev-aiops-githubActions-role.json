@@ -1,0 +1,203 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Backend",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucketVersioning",
+        "s3:GetBucketLocation"
+      ],
+      "Resource": "arn:aws:s3:::k8s-aiops-terraform"
+    },
+    {
+      "Sid": "State",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::k8s-aiops-terraform/main-infra/terraform.tfstate",
+        "arn:aws:s3:::k8s-aiops-terraform/main-addons/terraform.tfstate",
+        "arn:aws:s3:::k8s-aiops-terraform/main-cicd/terraform.tfstate"
+      ]
+    },
+    {
+      "Sid": "Locks",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::k8s-aiops-terraform/main-infra/terraform.tfstate.tflock",
+        "arn:aws:s3:::k8s-aiops-terraform/main-addons/terraform.tfstate.tflock",
+        "arn:aws:s3:::k8s-aiops-terraform/main-cicd/terraform.tfstate.tflock"
+      ]
+    },
+    {
+      "Sid": "Artifacts",
+      "Effect": "Allow",
+      "Action": [
+        "s3:*"
+      ],
+      "Resource": [
+        "arn:aws:s3:::k8s-aiops-artifacts",
+        "arn:aws:s3:::k8s-aiops-artifacts/*"
+      ]
+    },
+    {
+      "Sid": "PublicImages",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-northeast-2::parameter/aws/service/eks/optimized-ami/*",
+        "arn:aws:ssm:ap-northeast-2::parameter/aws/service/ami-amazon-linux-latest/*"
+      ]
+    },
+    {
+      "Sid": "SeoulDeployment",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:*",
+        "eks:*",
+        "ecr:*",
+        "codebuild:*",
+        "codedeploy:*",
+        "codepipeline:*",
+        "logs:*",
+        "elasticloadbalancing:Describe*",
+        "tag:GetResources"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2"
+        }
+      }
+    },
+    {
+      "Sid": "FindConnections",
+      "Effect": "Allow",
+      "Action": [
+        "codeconnections:ListConnections",
+        "codestar-connections:ListConnections"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "GitHubConnection",
+      "Effect": "Allow",
+      "Action": [
+        "codeconnections:GetConnection",
+        "codeconnections:PassConnection",
+        "codestar-connections:GetConnection",
+        "codestar-connections:PassConnection"
+      ],
+      "Resource": [
+        "arn:aws:codeconnections:ap-northeast-2:181438959968:connection/*",
+        "arn:aws:codestar-connections:ap-northeast-2:181438959968:connection/*"
+      ]
+    },
+    {
+      "Sid": "InspectIAM",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "iam:GetInstanceProfile",
+        "iam:List*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ProjectRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:UpdateRole*",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:GetRolePolicy",
+        "iam:PassRole"
+      ],
+      "Resource": [
+        "arn:aws:iam::181438959968:role/dev-aiops-seoul-role-*",
+        "arn:aws:iam::181438959968:role/dev-aiops-*-codebuild",
+        "arn:aws:iam::181438959968:role/dev-aiops-*-codepipeline",
+        "arn:aws:iam::181438959968:role/dev-aiops-eks-codedeploy",
+        "arn:aws:iam::181438959968:role/dev-aiops-eks-runner"
+      ]
+    },
+    {
+      "Sid": "ProjectPolicies",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreatePolicy*",
+        "iam:DeletePolicy*",
+        "iam:SetDefaultPolicyVersion",
+        "iam:TagPolicy",
+        "iam:UntagPolicy"
+      ],
+      "Resource": "arn:aws:iam::181438959968:policy/dev-aiops-seoul-pol-*"
+    },
+    {
+      "Sid": "Profiles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateInstanceProfile",
+        "iam:DeleteInstanceProfile",
+        "iam:AddRoleToInstanceProfile",
+        "iam:RemoveRoleFromInstanceProfile",
+        "iam:TagInstanceProfile",
+        "iam:UntagInstanceProfile"
+      ],
+      "Resource": [
+        "arn:aws:iam::181438959968:instance-profile/dev-aiops-*",
+        "arn:aws:iam::181438959968:instance-profile/terraform-*"
+      ]
+    },
+    {
+      "Sid": "ClusterOIDC",
+      "Effect": "Allow",
+      "Action": [
+        "iam:*OpenIDConnectProvider*"
+      ],
+      "Resource": "arn:aws:iam::181438959968:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/*"
+    },
+    {
+      "Sid": "ServiceRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateServiceLinkedRole"
+      ],
+      "Resource": "arn:aws:iam::181438959968:role/aws-service-role/*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": [
+            "eks.amazonaws.com",
+            "eks-nodegroup.amazonaws.com",
+            "autoscaling.amazonaws.com",
+            "elasticloadbalancing.amazonaws.com",
+            "spot.amazonaws.com",
+            "ec2spot.amazonaws.com",
+            "codebuild.amazonaws.com"
+          ]
+        }
+      }
+    }
+  ]
+}
