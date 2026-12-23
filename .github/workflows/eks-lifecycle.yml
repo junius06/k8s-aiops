@@ -20,6 +20,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 235
     environment: dev
+    permissions:
+      contents: read
+      id-token: write
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_PAGER: ''
@@ -27,74 +30,64 @@ jobs:
       TF_INPUT: '0'
       OPERATION: ${{ inputs.operation }}
     steps:
+      # 저장소 파일과 Git 태그를 가져와 배포 대상 소스를 준비합니다.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      # 지정한 버전의 Terraform CLI를 설치합니다.
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.13.3
           terraform_wrapper: false
 
+      # Helm 차트를 검증하고 EKS 워크로드를 관리할 Helm CLI를 설치합니다.
       - uses: azure/setup-helm@v4
         with:
           version: v3.19.0
 
+      # EKS 클러스터 상태와 Kubernetes 리소스를 확인할 kubectl을 설치합니다.
       - uses: azure/setup-kubectl@v4
         with:
-          version: v1.36.0
+          version: v1.37.0
 
+      # lifecycle 준비 스크립트에서 사용하는 PyYAML을 설치합니다.
       - name: Install YAML parser
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install PyYAML==6.0.2
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
+      # start 실행 전에 lifecycle 및 Helm 패키징 테스트를 수행합니다.
       - name: Test lifecycle and render release charts offline
         if: inputs.operation == 'start'
         run: |
           python3 -B -m unittest discover -s .github/lifecycle
           python3 -B -m unittest discover -s terraform/main-cicd/tests
 
+      # GitHub OIDC로 AWS IAM 역할을 맡아 이후 단계의 AWS 자격 증명을 설정합니다.
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/dev-k8s-aiops-githubActions-role # ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/dev-k8s-aiops-githubActions-role
           aws-region: ${{ vars.AWS_REGION }}
-          role-session-name: github-actions-${{ github.run_id }}
+          role-session-name: eks-${{ inputs.operation }}-${{ github.run_id }}
           role-duration-seconds: 3600
+          inline-session-policy: >-
+            {"Version":"2012-10-17","Statement":[
+              {"Effect":"Allow","Action":"*","Resource":"*"},
+              {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-addons/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
+              {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
+              {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
+            ]}
 
-        # env:
-        #   AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
-        # run: |
-        #   if [[ -z "$AWS_ROLE_ARN" ]]; then
-        #     echo "Set AWS_ROLE_ARN as a repository/environment variable or secret for the eks-dev environment." >&2
-        #     exit 1
-        #   fi
-        #   if [[ ! "$AWS_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/.+ ]]; then
-        #     echo "AWS_ROLE_ARN must be an IAM role ARN in the form arn:aws:iam::<account-id>:role/<role-name>." >&2
-        #     exit 1
-        #   fi
-
+      # 현재 세션이 의도한 AWS 계정과 역할로 인증됐는지 확인합니다.
       - name: Verify AWS Identity
         run: |
           aws sts get-caller-identity
 
-      # - uses: aws-actions/configure-aws-credentials@v4
-      #   with:
-      #     role-to-assume: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
-      #     aws-region: ${{ vars.AWS_REGION }}
-      #     role-duration-seconds: 14400
-      #     role-session-name: eks-${{ inputs.operation }}-${{ github.run_id }}
-      #     inline-session-policy: >-
-      #       {"Version":"2012-10-17","Statement":[
-      #         {"Effect":"Allow","Action":"*","Resource":"*"},
-      #         {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-addons/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
-      #         {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
-      #         {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
-      #       ]}
-
+      # Actions 전용 Terraform 작업 디렉터리와 설정 파일을 생성합니다.
       - name: Prepare isolated Terraform roots
         run: |
           export WORK="$RUNNER_TEMP/eks-lifecycle"
@@ -102,5 +95,6 @@ jobs:
           echo "KUBECONFIG=$RUNNER_TEMP/eks-config" >> "$GITHUB_ENV"
           python3 .github/lifecycle/prepare.py
 
+      # start 또는 stop 작업을 정해진 Terraform 순서로 실행합니다.
       - name: Run ordered lifecycle
         run: python3 .github/lifecycle/run.py
