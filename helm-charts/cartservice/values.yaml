@@ -16,4 +16,4 @@ resources:
     memory: 512Mi
 port: 7070
 env:
-  REDIS_ADDR: redis-cart.redis-cart.svc.cluster.local:6379
+  REDIS_ADDR: redis-cart.application.svc.cluster.local:6379

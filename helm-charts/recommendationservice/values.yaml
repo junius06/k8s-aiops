@@ -16,4 +16,4 @@ resources:
     memory: 512Mi
 port: 8080
 env:
-  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice.productcatalogservice.svc.cluster.local:3550
+  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice.application.svc.cluster.local:3550

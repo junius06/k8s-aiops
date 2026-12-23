@@ -16,9 +16,9 @@ resources:
     memory: 512Mi
 port: 5050
 env:
-  SHIPPING_SERVICE_ADDR: shippingservice.shippingservice.svc.cluster.local:50051
-  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice.productcatalogservice.svc.cluster.local:3550
-  CART_SERVICE_ADDR: cartservice.cartservice.svc.cluster.local:7070
-  CURRENCY_SERVICE_ADDR: currencyservice.currencyservice.svc.cluster.local:7000
-  EMAIL_SERVICE_ADDR: emailservice.emailservice.svc.cluster.local:5000
-  PAYMENT_SERVICE_ADDR: paymentservice.paymentservice.svc.cluster.local:50051
+  SHIPPING_SERVICE_ADDR: shippingservice.application.svc.cluster.local:50051
+  PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice.application.svc.cluster.local:3550
+  CART_SERVICE_ADDR: cartservice.application.svc.cluster.local:7070
+  CURRENCY_SERVICE_ADDR: currencyservice.application.svc.cluster.local:7000
+  EMAIL_SERVICE_ADDR: emailservice.application.svc.cluster.local:5000
+  PAYMENT_SERVICE_ADDR: paymentservice.application.svc.cluster.local:50051

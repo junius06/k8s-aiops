@@ -185,7 +185,8 @@ locals {
 #########################################
 locals {
   release_config     = yamldecode(templatefile("${path.module}/codedeploy/values.yaml", local.template_vars))
-  service_namespaces = sort(distinct(concat(keys(local.codebuilds), local.release_config.eks.external_services)))
+  service_namespaces = ["application"]
+  release_services   = sort(distinct(concat(keys(local.codebuilds), local.release_config.eks.external_services)))
   release = merge(local.release_config, {
     namespaces      = local.service_namespaces
     namespace_group = "codedeploy:${local.release_config.application.name}:namespace-creators"
@@ -213,7 +214,7 @@ locals {
 
 locals {
   release_target = join("\n", [
-    var.region, local.release.eks.cluster, join(",", local.service_namespaces), local.release.eks.release_prefix,
+    var.region, local.release.eks.cluster, join(",", local.release_services), local.release.eks.release_prefix,
     local.release.eks.timeout, tostring(local.release.eks.history_max), tostring(local.release.eks.atomic), ""
   ])
   release_projects = {

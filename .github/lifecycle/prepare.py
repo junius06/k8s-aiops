@@ -38,14 +38,14 @@ def prepare(work, operation):
            "--expected-bucket-owner", account, "--query", "Status") != "Enabled":
         raise ValueError("Backend bucket versioning must be enabled")
 
-    work.mkdir(mode=0o700)
-    for name in ("main-infra", "main-cicd", "modules"):
+    work.mkdir(mode=0o700 if os.name == "posix" else 0o777)
+    for name in ("main-infra", "main-addons", "main-cicd", "modules"):
         shutil.copytree(source / name, work / name, ignore=shutil.ignore_patterns(
             ".terraform", "*.tfstate*", "terraform.tfvars", "*.auto.tfvars*", "tests"))
     infra, cicd = work / "main-infra", work / "main-cicd"
-    # Separate resource names and state from both manually managed roots.
+    # Separate resource names and state from manually managed roots.
     settings["project"] = "gha-" + settings["project"]
-    for root in (infra, cicd):
+    for root in (infra, work / "main-addons", cicd):
         backend = dict(bucket=BUCKET, region=REGION, encrypt=True, use_lockfile=True,
                        key=f"actions/dev/{root.name}/terraform.tfstate",
                        expected_bucket_owner=account)
@@ -59,6 +59,7 @@ def prepare(work, operation):
     template, = eks["eks_launch_template"]
     group, = eks["eks_node_group"]
     group["eks_node_group_taints"] = []
+    group["eks_node_group_scaling"].update(desired_size="2", max_size="2")
     template["eks_launch_template_instance_type"] = "t4g.large"
     if operation == "start":
         ami = aws("ssm", "get-parameter", "--name",
@@ -74,6 +75,7 @@ def prepare(work, operation):
 
     deploy_file = cicd / "codedeploy/values.yaml"
     deploy = read(deploy_file)
+    deploy["enabled"] = "true"
     deploy["runner"]["subnet_name"] = group["eks_node_group_subnets"][0]
     deploy["eks"]["cluster"] = eks["eks_cluster_name"]
     write(deploy_file, deploy)
@@ -89,6 +91,7 @@ def prepare(work, operation):
         'resource "aws_s3_bucket" "this" { force_destroy = true }\n')
     services = read(Path("helm-charts/releases.yaml"))["services"]
     (work / "config.json").write_text(json.dumps({
+        "project": settings["project"],
         "prefix": deploy["eks"]["release_prefix"],
         "services": services, "addons": [a["name"] for a in eks["eks_cluster_addon"]],
     }))

@@ -1,5 +1,6 @@
 """Offline release integration checks from repository root."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,8 @@ class ReleaseTest(unittest.TestCase):
             package.build(self.projects, VERSION, SHA)
             self.assertFalse(self.jobs)
             self.assertTrue((bundle / "appspec.yml").exists())
-            self.assertTrue((bundle / "deploy.sh").stat().st_mode & 0o111)
+            if os.name == "posix":
+                self.assertTrue((bundle / "deploy.sh").stat().st_mode & 0o111)
             self.assertEqual((bundle / "releases.txt").read_text().splitlines(), self.services)
             overrides = bundle / "overrides.yaml"
             overrides.write_text("""replicas: 0
@@ -70,13 +72,16 @@ affinity: {nodeAffinity: {}}
             for name in self.services:
                 chart = str(bundle / "charts" / name)
                 subprocess.run(["helm", "lint", chart], check=True, stdout=subprocess.PIPE)
-                cmd = ["helm", "template", "online-boutique-" + name, chart, "--namespace", name]
+                cmd = ["helm", "template", "online-boutique-" + name, chart, "--namespace", "application"]
                 if name == "frontend":
                     cmd.extend(["-f", str(overrides)])
                 docs = {d["kind"]: d for d in yaml.safe_load_all(subprocess.check_output(cmd))}
                 for resource in docs.values():
-                    self.assertEqual(resource["metadata"]["namespace"], name)
-                self.assertEqual(docs["Service"]["metadata"]["name"], name)
+                    self.assertEqual(resource["metadata"]["namespace"], "application")
+                if name == "loadgenerator":
+                    self.assertNotIn("Service", docs)
+                else:
+                    self.assertEqual(docs["Service"]["metadata"]["name"], name)
                 spec = docs["Deployment"]["spec"]
                 pod = spec["template"]["spec"]
                 image = pod["containers"][0]["image"]
@@ -85,6 +90,8 @@ affinity: {nodeAffinity: {}}
                 else:
                     self.assertEqual(image, "redis:7.4-alpine")
                 if name == "frontend":
+                    self.assertEqual(docs["Ingress"]["metadata"]["annotations"]["alb.ingress.kubernetes.io/scheme"],
+                                     "internet-facing")
                     self.assertEqual(spec["replicas"], 0)
                     self.assertEqual(pod["tolerations"][0]["effect"], "NoSchedule")
                     self.assertIn("nodeAffinity", pod["affinity"])
@@ -93,7 +100,7 @@ affinity: {nodeAffinity: {}}
                     self.assertNotIn("tolerations", pod)
 
     def test_all_service_namespaces(self):
-        # Include both optional services without changing the default release list.
+        # Verify DNS and the deploy hook for every chart.
         with tempfile.TemporaryDirectory() as tmp, patch.object(package, "build") as build:
             root = Path(tmp)
             src = root / "helm-charts"
@@ -110,10 +117,10 @@ affinity: {nodeAffinity: {}}
             with patch.object(package, "CHARTS", src):
                 package.package(projects, VERSION, SHA, SHA, bundle)
             for service in services:
-                rendered = subprocess.check_output(["helm", "template", "test", "--namespace", service,
+                rendered = subprocess.check_output(["helm", "template", "test", "--namespace", "application",
                                                     str(bundle / "charts" / service)])
                 for obj in yaml.safe_load_all(rendered):
-                    self.assertEqual(obj["metadata"]["namespace"], service)
+                    self.assertEqual(obj["metadata"]["namespace"], "application")
                     if obj["kind"] != "Deployment":
                         continue
                     for env in obj["spec"]["template"]["spec"]["containers"][0]["env"]:
@@ -121,24 +128,24 @@ affinity: {nodeAffinity: {}}
                             host, port = env["value"].split(":")
                             target = host.split(".")[0]
                             self.assertIn(target, services)
-                            self.assertEqual(host, f"{target}.{target}.svc.cluster.local")
+                            self.assertEqual(host, f"{target}.application.svc.cluster.local")
                             values = yaml.safe_load((src / target / "values.yaml").read_text())
                             self.assertEqual(int(port), values.get("servicePort", values["port"]))
 
             # Run the packaged hook with Bash functions intercepting AWS and Helm.
             (bundle / "target.txt").write_text(
-                "ap-northeast-2\ntest\n" + ",".join(services) + "\nonline-boutique\n10m\n5\ntrue\n")
+                "ap-northeast-2\ntest\n" + ",".join(services) + "\nonline-boutique\n10m\n5\ntrue\n", newline="\n")
             stub = """
 aws() { :; }
 helm() { echo "$*"; }
 source "$0"
 """
-            cmd = ["bash", "-c", stub, str(bundle / "deploy.sh")]
+            cmd = ["bash", "-c", stub, (bundle / "deploy.sh").as_posix()]
             lines = subprocess.check_output(cmd, text=True).splitlines()
             installs = [line for line in lines if line.startswith("upgrade ")]
             self.assertEqual(len(installs), len(services))
             for name, line in zip(services, installs):
-                self.assertIn(f"--namespace {name} --create-namespace", line)
+                self.assertIn(f"--namespace application --create-namespace", line)
             (bundle / "releases.txt").write_text("frontend\nunknown\n")
             failed = subprocess.run(cmd, text=True, capture_output=True)
             self.assertNotEqual(failed.returncode, 0)
@@ -148,9 +155,9 @@ source "$0"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             script = root / "deploy.sh"
-            script.write_text((package.HOOKS / "deploy.sh").read_text())
-            (root / "target.txt").write_text("ap-northeast-2\ntest\nfrontend\napp\n10m\n5\ntrue\n")
-            (root / "releases.txt").write_text("frontend\n")
+            script.write_bytes((package.HOOKS / "deploy.sh").read_bytes())
+            (root / "target.txt").write_text("ap-northeast-2\ntest\nfrontend\napp\n10m\n5\ntrue\n", newline="\n")
+            (root / "releases.txt").write_text("frontend\n", newline="\n")
             stub = """
 aws() { :; }
 sleep() { :; }
@@ -172,8 +179,8 @@ source "$0"
                     log = root / "attempts"
                     log.write_text("")
                     (root / "retry").unlink(missing_ok=True)
-                    run = subprocess.run(["bash", "-c", stub, str(script), mode], capture_output=True)
-                    self.assertEqual(run.returncode, result)
+                    run = subprocess.run(["bash", "-c", stub, script.as_posix(), mode], capture_output=True)
+                    self.assertEqual(run.returncode, result, run.stderr)
                     self.assertEqual(len(log.read_text().splitlines()), attempts)
 
     def test_single_service(self):

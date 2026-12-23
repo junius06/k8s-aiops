@@ -2,7 +2,7 @@
 
 [Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드하고 Git 태그로 릴리스합니다. **첫 전체 `terraform apply`가 0.1.0 릴리스를 한 번 시작합니다.** [CodeDeploy 설정](codedeploy/values.yaml)의 기본값 `enabled: auto`는 적용 시 대상 EKS를 조회합니다. 클러스터가 있으면 승인 없이 배포하고, 없으면 S3 패키징까지 진행합니다.
 
-서비스마다 이름이 같은 네임스페이스를 자동 생성합니다. 기존 환경은 [네임스페이스 전환 절차](codedeploy/README.md#서비스별-네임스페이스로-전환)에 따라 Terraform 권한 변경을 먼저 적용하고 새 Git 태그로 배포하세요.
+모든 서비스가 `application` 네임스페이스를 공유합니다. 기존 환경은 [네임스페이스 전환 절차](codedeploy/README.md#application-네임스페이스로-전환)에 따라 Terraform 권한 변경을 먼저 적용하고 새 Git 태그로 배포하세요.
 
 ## 전체 CI/CD 동작 구조
 
@@ -43,7 +43,7 @@ flowchart TD
 
 ### 최초 빌드와 일반 푸시
 
-- [initial_release](codepipeline/pipeline.yaml)는 최초 실행을 Terraform 상태에 기록합니다. 기존 프로젝트도 배포 목록에 있으면 빌드하며, 재적용만으로 과거 버전을 다시 실행하지 않습니다. 대상 10개 프로젝트의 개별 `on_create`는 중복 빌드를 막기 위해 꺼 두었습니다. `-target=module.codebuild`로는 첫 릴리스가 시작되지 않습니다.
+- [initial_release](codepipeline/pipeline.yaml)는 최초 실행을 Terraform 상태에 기록합니다. 기존 프로젝트도 배포 목록에 있으면 빌드하며, 재적용만으로 과거 버전을 다시 실행하지 않습니다. 대상 12개 프로젝트의 개별 `on_create`는 중복 빌드를 막기 위해 꺼 두었습니다. `-target=module.codebuild`로는 첫 릴리스가 시작되지 않습니다.
 - `apply`는 실행 ID를 출력하고 빌드·배포 완료를 기다리지 않습니다. 요청 이후의 실패는 CodePipeline에서 확인하고 해당 실행을 재시도하세요. `initial_release`를 끈 뒤 다시 켜거나 Terraform 상태를 제거하면 첫 실행이 다시 요청될 수 있습니다.
 - `terraform output -json eks_deployment`로 대상 클러스터와 배포 활성화 여부를 확인합니다. 나중에 클러스터를 만들었다면 이 디렉터리에서 다시 적용한 뒤 새 태그를 푸시하세요. 적용 전에는 클러스터가 생겨도 배포 단계가 추가되지 않습니다.
 
@@ -52,7 +52,7 @@ flowchart TD
 ### Git 태그부터 EKS 배포까지
 
 1. **릴리스 시작** — [태그 전용 CodeBuild](codebuild/buildspec/release-trigger.yaml)가 `0.1.0` 이상의 정식 버전과 커밋 SHA를 전달합니다. [CodePipeline](codepipeline/pipeline.yaml)은 `QUEUED` 모드로 실행하며 해당 커밋에서 소스와 차트를 가져옵니다.
-2. **이미지 빌드** — [패키징 스크립트](codepipeline/package.py)가 배포 목록의 ECR 서비스만 같은 SHA로 빌드합니다. 기본 대상은 앱 10개와 외부 Redis입니다. Redis는 빌드를 생략하고, 재시도 시 이미 존재하는 `버전-SHA` 이미지는 재사용합니다.
+2. **이미지 빌드** — [패키징 스크립트](codepipeline/package.py)가 배포 목록의 ECR 서비스만 같은 SHA로 빌드합니다. 기본 대상은 앱 12개와 외부 Redis입니다. Redis는 빌드를 생략하고, 재시도 시 이미 존재하는 `버전-SHA` 이미지는 재사용합니다.
 3. **버전 확정과 패키징** — 모든 대상 이미지가 준비되면 ECR에 `0.1.1` 같은 버전 태그를 추가합니다. 배포용 `charts/<서비스명>/values.yaml`에 이미지 주소, 태그, digest를 기록하고 차트, AppSpec, 배포 스크립트, 대상 정보와 배포 순서를 S3에 저장합니다. Git 원본에는 자동 커밋하지 않습니다.
 4. **배포** — 실행기가 활성화되면 CodeDeploy가 전용 EC2에서 [AppSpec](codedeploy/appspec.yml)을 통해 [deploy.sh](codedeploy/deploy.sh)를 실행합니다. 전체 차트를 먼저 검증한 뒤 배포 목록 순서대로 각 서비스에 `helm upgrade --install`을 실행합니다.
 

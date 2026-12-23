@@ -57,7 +57,7 @@ run "with_eks" {
     error_message = "설정한 EKS가 있으면 배포 단계를 활성화해야 합니다."
   }
   assert {
-    condition     = length(local.service_namespaces) == 13 && contains(local.service_namespaces, "redis-cart") && !contains(local.service_namespaces, "default") && length(kubernetes_cluster_role_binding_v1.namespace_creator) == 1
-    error_message = "서비스별 네임스페이스와 생성 권한을 확인하세요."
+    condition     = one(local.service_namespaces) == "application" && contains(local.release_services, "redis-cart") && length(kubernetes_cluster_role_binding_v1.namespace_creator) == 1
+    error_message = "application 네임스페이스와 생성 권한을 확인하세요."
   }
 }

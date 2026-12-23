@@ -46,6 +46,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install PyYAML==6.0.2
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Test lifecycle and render release charts offline
+        if: inputs.operation == 'start'
+        run: |
+          python3 -B -m unittest discover -s .github/lifecycle
+          python3 -B -m unittest discover -s terraform/main-cicd/tests
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
@@ -55,7 +60,7 @@ jobs:
           inline-session-policy: >-
             {"Version":"2012-10-17","Statement":[
               {"Effect":"Allow","Action":"*","Resource":"*"},
-              {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
+              {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-addons/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
               {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
               {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
             ]}

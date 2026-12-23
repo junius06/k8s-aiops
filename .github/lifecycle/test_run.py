@@ -1,11 +1,41 @@
 """Exercise lifecycle ordering without credentials or network access."""
 from contextlib import ExitStack
+import json
 import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 os.environ.setdefault("WORK", "/tmp/unused")
 import run
+import prepare
+
+
+class PreparationTests(unittest.TestCase):
+    def test_isolated_roots(self):
+        settings = Path("terraform/main-infra/dev.auto.tfvars").read_text()
+        account = next(line.split('"')[1] for line in settings.splitlines() if line.startswith("account_id"))
+        for operation in ("start", "stop"):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as tmp, patch.dict(
+                    os.environ, AWS_REGION=prepare.REGION), patch.object(
+                    prepare, "aws", side_effect=[account, "Enabled", "ami-123"]):
+                work = Path(tmp) / "roots"
+                prepare.prepare(work, operation)
+                for root in run.ROOTS:
+                    backend = json.loads((work / root.name / "backend_override.tf.json").read_text())
+                    self.assertEqual(backend["terraform"]["backend"]["s3"]["key"],
+                                     f"actions/dev/{root.name}/terraform.tfstate")
+                config = json.loads((work / "config.json").read_text())
+                self.assertTrue(config["project"].startswith("gha-"))
+                self.assertIn("frontend", config["services"])
+                self.assertTrue((work / "main-addons/helm/aws-load-balancer-controller.yaml").is_file())
+
+    @patch.object(run.time, "sleep")
+    @patch.object(run, "aws", return_value={"ResourceTagMappingList": [{"ResourceARN": "arn:test"}]})
+    def test_tagged_leftovers_fail_stop(self, aws, sleep):
+        with self.assertRaises(RuntimeError):
+            run.audit("gha-test")
 
 
 class LifecycleTests(unittest.TestCase):
@@ -16,10 +46,40 @@ class LifecycleTests(unittest.TestCase):
         self.outputs = stack.enter_context(patch.object(run, "outputs", return_value={}))
         stack.enter_context(patch.object(run, "connect"))
         self.uninstall = stack.enter_context(patch.object(run, "uninstall"))
+        stack.enter_context(patch.object(run, "load_balancers", return_value=[]))
+        self.audit = stack.enter_context(patch.object(run, "audit"))
+        self.infra = [{"type": "aws_eks_cluster", "instances": [{"attributes": {"name": "test"}}]}]
+        self.apps = [{"type": "aws_codepipeline", "instances": [{"attributes": {"name": "active"}}]}]
+        self.aws = stack.enter_context(patch.object(run, "aws", return_value={"pipelineExecutionSummaries": []}))
         self.managed = stack.enter_context(patch.object(run, "managed", side_effect=[
-            [{"type": "aws_eks_cluster", "instances": [{"attributes": {"name": "test"}}]}],
-            [{"type": "aws_codepipeline"}], [], [],
+            self.infra, [{}], self.apps, [], [], [], [], [], [],
         ]))
+
+    def test_start(self):
+        self.outputs.side_effect = [{"eks_cluster_endpoints": {"test": "endpoint"}},
+                                    {"eks_deployment": {"cluster": "test", "enabled": True},
+                                     "pipeline_name": {"pipeline": "active"}}]
+        with patch.object(run, "ready"), patch.object(run, "release") as release, patch.object(
+                run, "releases", return_value={("application", "app-frontend"): "deployed"}), patch.object(
+                run, "run", return_value="example.ap-northeast-2.elb.amazonaws.com") as command:
+            run.start({"addons": [], "prefix": "app", "services": ["frontend"]})
+            release.assert_called_once_with("active")
+            self.assertEqual(command.call_args.args[-1], "http://example.ap-northeast-2.elb.amazonaws.com/")
+        self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
+                         [(root, "apply", "-auto-approve") for root in run.ROOTS])
+
+    def test_stores(self):
+        self.apps.extend([{"type": "aws_ecr_repository", "instances": [{"attributes": {"name": "app"}}]},
+                          {"type": "aws_s3_bucket", "instances": [{"attributes": {"bucket": "artifacts"}}]}])
+        self.aws.side_effect = [{"pipelineExecutionSummaries": []}, {"imageIds": [{"imageDigest": "abc"}]},
+                                {"failures": []}, {"DeleteMarkers": [{"Key": "k", "VersionId": "1"}],
+                                                   "Versions": [{"Key": "k", "VersionId": "2"}]}]
+        with patch.object(run, "run", return_value="") as command, patch.object(
+                run, "load_balancers", side_effect=[["arn"], []]):
+            run.stop({"project": "gha-test"})
+        self.assertEqual([c.args[2] for c in command.call_args_list], ["wait", "delete-objects"])
+        self.assertIn('"VersionId": "2"', command.call_args.args[-3])
+        self.assertIn('"VersionId": "1"', command.call_args.args[-3])
 
     def test_start_gate(self):
         self.outputs.return_value = {"eks_cluster_endpoints": {"test": "endpoint"}}
@@ -28,36 +88,34 @@ class LifecycleTests(unittest.TestCase):
         self.tf.assert_called_once_with(run.INFRA, "apply", "-auto-approve", "-lock-timeout=5m")
 
     def test_order(self):
-        run.stop({})
-        self.assertEqual([call.args[:2] for call in self.tf.call_args_list], [
-            (run.CICD, "destroy"), (run.INFRA, "plan"), (run.INFRA, "apply")])
-        self.assertIn("-destroy", self.tf.call_args_list[1].args)
-        self.assertIn("stop.tfplan", self.tf.call_args_list[2].args)
+        run.stop({"project": "gha-test"})
+        self.audit.assert_called_once_with("gha-test")
+        self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
+                         [(root, "destroy", "-auto-approve") for root in reversed(run.ROOTS)])
 
     def test_application_failure(self):
         self.uninstall.side_effect = RuntimeError
         with self.assertRaises(RuntimeError):
-            run.stop({})
+            run.stop({"project": "gha-test"})
         self.tf.assert_not_called()
 
     def test_destroy_failure(self):
         self.tf.side_effect = RuntimeError
         with self.assertRaises(RuntimeError):
-            run.stop({})
+            run.stop({"project": "gha-test"})
         self.assertEqual(self.tf.call_count, 1)
 
     def test_incomplete_cleanup(self):
-        self.managed.side_effect = [[{"type": "aws_eks_cluster", "instances": [
-            {"attributes": {"name": "test"}}]}], [{}], [{}]]
+        self.managed.side_effect = [self.infra, [{}], self.apps, [{"type": "repo", "name": "app"}]]
         with self.assertRaises(RuntimeError):
-            run.stop({})
+            run.stop({"project": "gha-test"})
         self.assertEqual(self.tf.call_count, 1)
 
     def test_active_pipeline(self):
         self.outputs.return_value = {"pipeline_name": {"pipeline": "active"}}
         with patch.object(run, "aws", return_value={"pipelineExecutionSummaries": [
                 {"status": "InProgress"}]}), self.assertRaises(RuntimeError):
-            run.stop({})
+            run.stop({"project": "gha-test"})
         self.uninstall.assert_not_called()
         self.tf.assert_not_called()
 
@@ -68,13 +126,13 @@ class NamespaceTests(unittest.TestCase):
     @patch.object(run, "run")
     def test_scoped_uninstall(self, command):
         command.side_effect = [
-            '[{"name":"online-boutique-cartservice","namespace":"cartservice","status":"deployed"},'
+            '[{"name":"online-boutique-cartservice","namespace":"application","status":"deployed"},'
             '{"name":"online-boutique-redis-cart","namespace":"redis-cart","status":"deployed"}]',
-            None, None, "[]", '{"items":[]}',
+            None, None, "[]", None, '{"items":[]}',
         ]
         run.uninstall(self.config)
         self.assertEqual([c.args[2:5] for c in command.call_args_list if c.args[1] == "uninstall"],
-                         [("online-boutique-cartservice", "-n", "cartservice"),
+                         [("online-boutique-cartservice", "-n", "application"),
                           ("online-boutique-redis-cart", "-n", "redis-cart")])
 
     @patch.object(run, "run")

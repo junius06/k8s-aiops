@@ -1,4 +1,4 @@
-"""Run start or stop against only the workflow's two S3-backed roots."""
+"""Run start or stop against only the workflow's three S3-backed roots."""
 import json
 import os
 import re
@@ -9,7 +9,8 @@ from pathlib import Path
 from prepare import BUCKET, REGION
 
 WORK = Path(os.environ["WORK"])
-INFRA, CICD = WORK / "main-infra", WORK / "main-cicd"
+INFRA, ADDONS, CICD = ROOTS = tuple(WORK / name for name in ("main-infra", "main-addons", "main-cicd"))
+NAMESPACE = "application"
 
 
 def run(*args, capture=False):
@@ -98,6 +99,9 @@ def start(config):
     tf(INFRA, "apply", "-auto-approve", "-lock-timeout=5m")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
     ready(cluster, config["addons"])
+    tf(ADDONS, "apply", "-auto-approve", "-lock-timeout=5m")
+    run("kubectl", "-n", "aws-load-balancer", "rollout", "status",
+        "deployment/aws-load-balancer-controller", "--timeout=10m")
     tf(CICD, "apply", "-auto-approve", "-lock-timeout=5m")
     info = outputs(CICD)
     if info["eks_deployment"] != {"cluster": cluster, "enabled": True}:
@@ -105,29 +109,40 @@ def start(config):
     release(info["pipeline_name"]["pipeline"])
     installed = releases(config)
     for service in config["services"]:
-        if installed.get((service, f"{config['prefix']}-{service}")) != "deployed":
+        if installed.get((NAMESPACE, f"{config['prefix']}-{service}")) != "deployed":
             raise RuntimeError(f"Missing Helm deployment: {service}")
-        run("kubectl", "-n", service, "rollout", "status",
+        run("kubectl", "-n", NAMESPACE, "rollout", "status",
             f"deployment/{service}", "--timeout=5m")
+
+    run("kubectl", "-n", NAMESPACE, "wait", "ingress/frontend",
+        "--for=jsonpath={.status.loadBalancer.ingress[0].hostname}", "--timeout=10m")
+    host = run("kubectl", "-n", NAMESPACE, "get", "ingress/frontend",
+               "-o", "jsonpath={.status.loadBalancer.ingress[0].hostname}", capture=True)
+    if not re.fullmatch(r"[a-zA-Z0-9-]+[.]" + re.escape(REGION) + r"[.]elb[.]amazonaws[.]com", host):
+        raise RuntimeError(f"Unexpected ALB hostname: {host}")
+    run("curl", "--fail", "--silent", "--show-error", "--retry", "40", "--retry-all-errors",
+        "--retry-delay", "10", "--max-time", "10", "-o", "/dev/null", f"http://{host}/")
+    print(f"Frontend: http://{host}/", flush=True)
 
 
 def uninstall(config):
     installed = releases(config)
     prefix = config["prefix"] + "-"
-    # Only the matching service namespace or the previous default namespace is ours.
+    # Include legacy releases when stopping a previous deployment.
     known = {p.parent.name for p in Path("helm-charts").glob("*/Chart.yaml")
              if p.parent.name != "common"}
-    allowed = {(ns, prefix + service) for service in known for ns in (service, "default")}
+    allowed = {(ns, prefix + service) for service in known for ns in (NAMESPACE, service, "default")}
     if installed.keys() - allowed:
         raise RuntimeError("Unexpected Helm release or namespace under the configured prefix")
     order = list(reversed(config["services"])) + sorted(known - set(config["services"]))
     for service in order:
         name = prefix + service
-        for namespace in (service, "default"):
+        for namespace in (NAMESPACE, service, "default"):
             if (namespace, name) in installed:
                 run("helm", "uninstall", name, "-n", namespace, "--wait", "--timeout", "10m")
     if releases(config):
         raise RuntimeError("Helm releases remain")
+    run("kubectl", "delete", "namespace", NAMESPACE, "--ignore-not-found", "--wait", "--timeout=10m")
     objects = json.loads(run("kubectl", "get", "deployment,service,serviceaccount,pod",
                              "--all-namespaces", "-o", "json", capture=True))
     for obj in objects["items"]:
@@ -145,53 +160,101 @@ def managed(root):
     return [r for r in state.get("resources", []) if r["mode"] == "managed" and r["instances"]]
 
 
+def attributes(resources, kind):
+    return [i["attributes"] for r in resources if r["type"] == kind for i in r["instances"]]
+
+
+def load_balancers(cluster):
+    result = aws("resourcegroupstaggingapi", "get-resources",
+                 "--resource-type-filters", "elasticloadbalancing:loadbalancer",
+                 "--tag-filters", f"Key=elbv2.k8s.aws/cluster,Values={cluster}")
+    return [item["ResourceARN"] for item in result["ResourceTagMappingList"]]
+
+
+def empty_stores(apps):
+    for repo in attributes(apps, "aws_ecr_repository"):
+        name = repo["name"]
+        images = aws("ecr", "list-images", "--repository-name", name)["imageIds"]
+        digests = sorted({image["imageDigest"] for image in images})
+        for offset in range(0, len(digests), 100):
+            batch = [{"imageDigest": d} for d in digests[offset:offset + 100]]
+            result = aws("ecr", "batch-delete-image", "--repository-name", name,
+                         "--image-ids", json.dumps(batch))
+            if result["failures"]:
+                raise RuntimeError(result["failures"])
+    for store in attributes(apps, "aws_s3_bucket"):
+        bucket = store["bucket"]
+        if bucket == BUCKET:
+            raise RuntimeError("Refusing to empty Terraform backend")
+        result = aws("s3api", "list-object-versions", "--bucket", bucket)
+        objects = [{"Key": o["Key"], "VersionId": o["VersionId"]}
+                   for key in ("Versions", "DeleteMarkers") for o in result.get(key, [])]
+        for offset in range(0, len(objects), 100):
+            batch = dict(Objects=objects[offset:offset + 100], Quiet=True)
+            response = run("aws", "s3api", "delete-objects", "--bucket", bucket,
+                           "--delete", json.dumps(batch), "--output", "json", capture=True)
+            if response and json.loads(response).get("Errors"):
+                raise RuntimeError(response)
+
+
 def verify_empty(root):
-    if managed(root):
+    remaining = [r["type"] + "." + r["name"] for r in managed(root)]
+    print(f"{root.name} remaining managed resources: {remaining}", flush=True)
+    if remaining:
         raise RuntimeError(f"{root.name} still has managed resources")
 
 
+def audit(project):
+    for attempt in range(13):
+        result = aws("resourcegroupstaggingapi", "get-resources", "--tag-filters",
+                     f"Key=Project,Values={project}", "Key=Environment,Values=dev")
+        remaining = [item["ResourceARN"] for item in result["ResourceTagMappingList"]]
+        print(f"Remaining AWS resources tagged Project={project}, Environment=dev: {remaining}", flush=True)
+        if not remaining:
+            return
+        if attempt < 12:
+            time.sleep(10)
+    raise RuntimeError("Tagged AWS resources remain")
+
+
 def stop(config):
-    resources = managed(INFRA)
-    apps = managed(CICD)
-    if not resources and not apps:
-        print("No resources in the workflow states.")
-        return
-    clusters = [i["attributes"]["name"] for r in resources if r["type"] == "aws_eks_cluster"
-                for i in r["instances"]]
-    if not clusters:
-        if apps:
-            raise RuntimeError("Missing EKS state with CI/CD resources still present")
-        # An interrupted infra apply or destroy can leave just IAM and VPC resources.
-        destroy_infra()
-        return
-    cluster, = clusters
-    cicd = outputs(CICD) if apps else {}
-    if cicd.get("eks_deployment", {}).get("cluster", cluster) != cluster:
-        raise RuntimeError("Mismatched EKS state")
-    pipeline = cicd.get("pipeline_name", {}).get("pipeline")
-    if pipeline:
-        executions = aws("codepipeline", "list-pipeline-executions", "--pipeline-name", pipeline)
-        if any(e["status"] in ("InProgress", "Stopping", "Queued")
-               for e in executions["pipelineExecutionSummaries"]):
-            raise RuntimeError("Wait for the running deployment before stopping")
-    connect(cluster)
-    uninstall(config)
-    if apps:
-        tf(CICD, "destroy", "-auto-approve", "-lock-timeout=5m")
-    verify_empty(CICD)
-    uninstall(config)
-    destroy_infra()
-
-
-def destroy_infra():
-    # A regular apply would recreate the infrastructure. Apply only the saved destroy plan.
-    tf(INFRA, "plan", "-destroy", "-out=stop.tfplan", "-lock-timeout=5m")
-    tf(INFRA, "apply", "-lock-timeout=5m", "stop.tfplan")
-    verify_empty(INFRA)
+    states = {root: managed(root) for root in ROOTS}
+    apps = states[CICD]
+    clusters = attributes(states[INFRA], "aws_eks_cluster")
+    if apps or states[ADDONS]:
+        if len(clusters) != 1:
+            raise RuntimeError("Expected one EKS cluster in infrastructure state")
+        cluster = clusters[0]["name"]
+        cicd = outputs(CICD) if apps else {}
+        if cicd.get("eks_deployment", {}).get("cluster", cluster) != cluster:
+            raise RuntimeError("Mismatched EKS state")
+        for pipeline in attributes(apps, "aws_codepipeline"):
+            executions = aws("codepipeline", "list-pipeline-executions", "--pipeline-name", pipeline["name"])
+            if any(e["status"] in ("InProgress", "Stopping", "Queued")
+                   for e in executions["pipelineExecutionSummaries"]):
+                raise RuntimeError("Wait for the running deployment before stopping")
+        connect(cluster)
+        before = load_balancers(cluster)
+        uninstall(config)
+        if before:
+            run("aws", "elbv2", "wait", "load-balancers-deleted", "--load-balancer-arns", *before)
+        empty_stores(apps)
+    for root in reversed(ROOTS):
+        if states[root]:
+            tf(root, "destroy", "-auto-approve", "-lock-timeout=5m")
+            verify_empty(root)
+    for root in ROOTS:
+        verify_empty(root)
+    for item in clusters:
+        remaining = load_balancers(item["name"])
+        print(f"Remaining cluster load balancers: {remaining}")
+        if remaining:
+            raise RuntimeError("Cluster load balancers remain")
+    audit(config["project"])
 
 
 if __name__ == "__main__":
-    for root in (INFRA, CICD):
+    for root in ROOTS:
         init(root)
     config = json.loads((WORK / "config.json").read_text())
     {"start": start, "stop": stop}[os.environ["OPERATION"]](config)

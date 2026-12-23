@@ -119,7 +119,7 @@ def package(projects, version, sha, chart_commit, bundle):
         values.update(sourceCommit=sha, chartCommit=chart_commit)
         (dst / "values.yaml").write_text(yaml.safe_dump(values, sort_keys=False))
 
-    (bundle / "releases.txt").write_text("\n".join(services) + "\n")
+    (bundle / "releases.txt").write_bytes(("\n".join(services) + "\n").encode())
     for filename in ("appspec.yml", "deploy.sh"):
         shutil.copyfile(HOOKS / filename, bundle / filename)
     (bundle / "deploy.sh").chmod(0o755)
