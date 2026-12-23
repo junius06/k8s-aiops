@@ -25,6 +25,8 @@ def aws(*args):
 
 
 def tf(root, *args, capture=False):
+    if args[0] in ("apply", "destroy"):
+        print(f"Terraform {args[0]}: {root.name}", flush=True)
     return run("terraform", f"-chdir={root}", *args, capture=capture)
 
 
@@ -100,7 +102,14 @@ def start(config):
     tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
     ready(cluster, config["addons"])
-    tf(ADDONS, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
+    # Avoid creating KEDA Services while the ALB admission webhook is starting.
+    try:
+        tf(ADDONS, "apply", "-auto-approve", "-parallelism=1", f"-lock-timeout={LOCK_TIMEOUT}")
+    except subprocess.CalledProcessError:
+        for namespace in ("aws-load-balancer", "keda"):
+            subprocess.run(["kubectl", "-n", namespace, "get", "events",
+                            "--field-selector=type=Warning", "--request-timeout=15s"])
+        raise
     run("kubectl", "-n", "aws-load-balancer", "rollout", "status",
         "deployment/aws-load-balancer-controller", "--timeout=10m")
     tf(CICD, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
