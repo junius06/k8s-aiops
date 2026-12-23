@@ -66,6 +66,30 @@ jobs:
           python3 -B -m unittest discover -s .github/lifecycle
           python3 -B -m unittest discover -s terraform/main-cicd/tests
 
+      # AWS trust policy와 비교할 실제 OIDC claim을 출력합니다. bearer token은 출력하지 않습니다.
+      - name: Inspect GitHub OIDC claims
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          separator = "&" if "?" in url else "?"
+          request = urllib.request.Request(
+              url + separator + urllib.parse.urlencode({"audience": "sts.amazonaws.com"}),
+              headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
+          )
+          token = json.load(urllib.request.urlopen(request))["value"]
+          payload = token.split(".")[1]
+          payload += "=" * (-len(payload) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+          for key in ("iss", "aud", "sub", "repository", "environment", "ref"):
+              print(f"{key}={claims.get(key)}")
+          PY
+
       # GitHub OIDC로 AWS IAM 역할을 맡아 이후 단계의 AWS 자격 증명을 설정합니다.
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
