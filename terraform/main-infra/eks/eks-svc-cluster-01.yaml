@@ -112,11 +112,7 @@ eks_cluster_iam_access:
     scope_type: "cluster"
     namespaces: []
     kubernetes_groups: []
-  - iam_arn: "arn:aws:iam::${account_id}:role/dev-k8s-githubActions-role"
-    policy_arn: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-    scope_type: "cluster"
-    namespaces: []
-    kubernetes_groups: []
+  # Actions가 생성한 클러스터는 eks_cluster_allow_admin_access로 생성자 권한을 받습니다.
 ##################################
 # EKS Cluster Pod Identity
 ##################################

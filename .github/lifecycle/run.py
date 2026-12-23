@@ -247,6 +247,7 @@ def cleanup_cni(config, infra):
                      f"Name=owner-id,Values={config['account']}",
                      "Name=tag:eks:eni:owner,Values=amazon-vpc-cni",
                      f"Name=tag:cluster.k8s.amazonaws.com/name,Values={cluster}")
+    deleted = False
     for eni in interfaces["NetworkInterfaces"]:
         if (eni.get("Attachment") or eni.get("Association") or eni["RequesterManaged"]
                 or not groups.intersection(g["GroupId"] for g in eni["Groups"])):
@@ -254,6 +255,8 @@ def cleanup_cni(config, infra):
         print("Deleting detached CNI interface", eni["NetworkInterfaceId"], flush=True)
         run("aws", "ec2", "delete-network-interface",
             "--network-interface-id", eni["NetworkInterfaceId"])
+        deleted = True
+    return deleted
 
 
 def stop(config):
@@ -282,7 +285,15 @@ def stop(config):
         if states[root]:
             if root == INFRA:
                 cleanup_cni(config, states[root])
-            tf(root, "destroy", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
+            args = ("destroy", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
+            try:
+                tf(root, *args)
+            except subprocess.CalledProcessError:
+                # EKS may have disappeared during this destroy, leaving CNI ENIs behind.
+                if root != INFRA or not clusters or not cleanup_cni(config, managed(INFRA)):
+                    raise
+                print("Retrying main-infra destroy after CNI cleanup", flush=True)
+                tf(root, *args)
             verify_empty(root)
     for root in ROOTS:
         verify_empty(root)
