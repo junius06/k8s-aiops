@@ -51,9 +51,21 @@ jobs:
         run: |
           python3 -B -m unittest discover -s .github/lifecycle
           python3 -B -m unittest discover -s terraform/main-cicd/tests
+      - name: Validate AWS role configuration
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
+        run: |
+          if [[ -z "$AWS_ROLE_ARN" ]]; then
+            echo "Set AWS_ROLE_ARN as a repository/environment variable or secret for the eks-dev environment." >&2
+            exit 1
+          fi
+          if [[ ! "$AWS_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/.+ ]]; then
+            echo "AWS_ROLE_ARN must be an IAM role ARN in the form arn:aws:iam::<account-id>:role/<role-name>." >&2
+            exit 1
+          fi
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
           aws-region: ap-northeast-2
           role-duration-seconds: 14400
           role-session-name: eks-${{ inputs.operation }}-${{ github.run_id }}
