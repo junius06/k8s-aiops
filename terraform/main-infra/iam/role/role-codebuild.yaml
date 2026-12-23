@@ -1,0 +1,77 @@
+##################################
+# IAM Role
+##################################
+iam_role_name : "${env}-${project}-${region_name}-role-codebuild"
+iam_instance_profile_role: "false"
+iam_assume_role_policy : {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Principal": {
+                "Service": "codebuild.amazonaws.com"
+            },
+            "Action": "sts:AssumeRole"
+        }
+    ]
+}
+##################################
+# IAM Policy(Managed)
+##################################
+iam_managed_policy: []
+##################################
+# IAM Policy(Custom)
+##################################
+iam_custom_policy:
+- iam_custom_policy_name        : "${env}-${project}-${region_name}-pol-codebuild"
+  iam_custom_policy_description : "${env}-${project}-${region_name}-pol-codebuild"
+  iam_custom_policy             : {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": [
+                "logs:PutLogEvents",
+                "logs:CreateLogStream"
+            ],
+            "Effect": "Allow",
+            "Resource": "arn:aws:logs:${region_name}:${account_id}:log-group:/aws/codebuild/${env}-${project}-package:*"
+        },
+        {
+            "Action": [
+                "s3:PutObject",
+                "s3:GetObjectVersion",
+                "s3:GetObject"
+            ],
+            "Effect": "Allow",
+            "Resource": "arn:aws:s3:::cicd-artifacts-f83952b84c28dee7afddfb8c89/*"
+        },
+        {
+            "Action": [
+                "s3:GetBucketVersioning",
+                "s3:GetBucketLocation"
+            ],
+            "Effect": "Allow",
+            "Resource": "arn:aws:s3:::cicd-artifacts-f83952b84c28dee7afddfb8c89"
+        },
+        {
+            "Action": [
+                "codebuild:StartBuild",
+                "codebuild:BatchGetBuilds"
+            ],
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:codebuild:${region_name}:${account_id}:project/${env}-${project}-*"
+            ]
+        },
+        {
+            "Action": [
+                "ecr:PutImage",
+                "ecr:BatchGetImage"
+            ],
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:ecr:${region_name}:${account_id}:repository/${env}-${project}-*"
+            ]
+        }
+    ]
+}
