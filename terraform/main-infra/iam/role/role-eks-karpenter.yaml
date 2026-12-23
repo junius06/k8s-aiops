@@ -71,6 +71,21 @@ iam_custom_policy:
         },
         {
             "Effect": "Allow",
+            "Sid": "ListInstanceProfilesForNodeClassFinalization",
+            "Action": "iam:ListInstanceProfiles",
+            "Resource": "*"
+        },
+        {
+            "Effect": "Allow",
+            "Sid": "ReadClusterInstanceProfilesForNodeClassFinalization",
+            "Action": "iam:GetInstanceProfile",
+            "Resource": [
+                "arn:aws:iam::${account_id}:instance-profile/${env}-${project}-${region_name}-eks-svc-cluster-01_*",
+                "arn:aws:iam::${account_id}:instance-profile/karpenter/${region}/${env}-${project}-${region_name}-eks-svc-cluster-01/*"
+            ]
+        },
+        {
+            "Effect": "Allow",
             "Action": "iam:PassRole",
             "Resource": "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-worker", # Worker 노드 룰 = EC2NodeClass 에 적용할 해당 부분 추가 필요 - 생성한 노드에 부착할 룰
             "Sid": "PassNodeIAMRole"
