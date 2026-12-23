@@ -92,6 +92,8 @@ def prepare(work, operation):
         'resource "aws_s3_bucket" "this" { force_destroy = true }\n')
     services = read(Path("helm-charts/releases.yaml"))["services"]
     (work / "config.json").write_text(json.dumps({
+        "cluster": re.sub(r"\$\{(\w+)\}", lambda m: settings[m[1]], eks["eks_cluster_name"]),
+        "account": account,
         "project": settings["project"],
         "prefix": deploy["eks"]["release_prefix"],
         "services": services, "addons": [a["name"] for a in eks["eks_cluster_addon"]],

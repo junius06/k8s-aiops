@@ -205,17 +205,55 @@ def verify_empty(root):
         raise RuntimeError(f"{root.name} still has managed resources")
 
 
+def still_present(arn):
+    # The tagging API can retain terminated instances and deleted volumes.
+    match = re.fullmatch(r"arn:aws:ec2:[^:]+:\d+:(instance|volume)/([\w-]+)", arn)
+    if not match:
+        return True
+    kind, identifier = match.groups()
+    if kind == "volume":
+        result = aws("ec2", "describe-volumes", "--filters", f"Name=volume-id,Values={identifier}")
+        return bool(result["Volumes"])
+    result = aws("ec2", "describe-instances", "--filters", f"Name=instance-id,Values={identifier}")
+    return any(instance["State"]["Name"] != "terminated"
+               for reservation in result["Reservations"] for instance in reservation["Instances"])
+
+
 def audit(project):
     for attempt in range(13):
         result = aws("resourcegroupstaggingapi", "get-resources", "--tag-filters",
                      f"Key=Project,Values={project}", "Key=Environment,Values=dev")
-        remaining = [item["ResourceARN"] for item in result["ResourceTagMappingList"]]
+        remaining = [item["ResourceARN"] for item in result["ResourceTagMappingList"]
+                     if still_present(item["ResourceARN"])]
         print(f"Remaining AWS resources tagged Project={project}, Environment=dev: {remaining}", flush=True)
         if not remaining:
             return
         if attempt < 12:
             time.sleep(10)
     raise RuntimeError("Tagged AWS resources remain")
+
+
+def cleanup_cni(config, infra):
+    # A failed destroy may have removed EKS but left detached worker ENIs.
+    vpcs = attributes(infra, "aws_vpc")
+    if len(vpcs) != 1 or attributes(infra, "aws_eks_cluster"):
+        return
+    cluster = config["cluster"]
+    if cluster in aws("eks", "list-clusters")["clusters"]:
+        return
+    groups = {sg["id"] for sg in attributes(infra, "aws_security_group")}
+    interfaces = aws("ec2", "describe-network-interfaces", "--filters",
+                     f"Name=vpc-id,Values={vpcs[0]['id']}", "Name=status,Values=available",
+                     f"Name=owner-id,Values={config['account']}",
+                     "Name=tag:eks:eni:owner,Values=amazon-vpc-cni",
+                     f"Name=tag:cluster.k8s.amazonaws.com/name,Values={cluster}")
+    for eni in interfaces["NetworkInterfaces"]:
+        if (eni.get("Attachment") or eni.get("Association") or eni["RequesterManaged"]
+                or not groups.intersection(g["GroupId"] for g in eni["Groups"])):
+            continue
+        print("Deleting detached CNI interface", eni["NetworkInterfaceId"], flush=True)
+        run("aws", "ec2", "delete-network-interface",
+            "--network-interface-id", eni["NetworkInterfaceId"])
 
 
 def stop(config):
@@ -242,6 +280,8 @@ def stop(config):
         empty_stores(apps)
     for root in reversed(ROOTS):
         if states[root]:
+            if root == INFRA:
+                cleanup_cni(config, states[root])
             tf(root, "destroy", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
             verify_empty(root)
     for root in ROOTS:
