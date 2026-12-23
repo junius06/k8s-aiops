@@ -1,6 +1,24 @@
+replicaCount: 1
+
 image:
-  repository: nginx:stable-trixie
+  repository: public.ecr.aws/nginx/nginx
   tag: latest
   pullPolicy: IfNotPresent
 
 containerPort: 80
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+keda:
+  enabled: false
+  pollingInterval: 10
+  cooldownPeriod: 30
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  triggers: []

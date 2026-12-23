@@ -52,6 +52,11 @@ eks_cluster_addon: # default addon : coredns/kube-proxy/vpc-cni 우선 생성 �
     role_arn: ""
     configuration_values: ""
     configuration_conflicts_method: "NONE"
+  - name: "metrics-server"
+    version: "v0.9.2-eksbuild.1"
+    role_arn: ""
+    configuration_values: "{\"replicas\":1,\"tolerations\":[{\"key\":\"CriticalAddonsOnly\",\"operator\":\"Exists\"},{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}"
+    configuration_conflicts_method: "NONE"
 ##################################
 # EKS Node Group
 ##################################
@@ -117,6 +122,9 @@ eks_cluster_pod_identity:
 - iam_arn         : "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-alb-controller"
   namespace       : "aws-load-balancer"
   service_account : "aws-load-balancer-controller"
+- iam_arn         : "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-keda"
+  namespace       : "keda"
+  service_account : "keda-operator"
 ##################################
 # EKS Cluster OIDC IDP
 ##################################

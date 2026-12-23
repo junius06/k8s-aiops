@@ -1,0 +1,48 @@
+##################################
+# IAM Role
+##################################
+iam_role_name : "${env}-${project}-${region_name}-role-eks-keda"
+iam_instance_profile_role: "false"
+iam_assume_role_policy : {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Principal": {
+                "Service": [
+                    "pods.eks.amazonaws.com"
+                ]
+            },
+            "Action": [
+                "sts:AssumeRole",
+                "sts:TagSession"
+            ]
+        }
+    ]
+}
+##################################
+# IAM Policy(Managed)
+##################################
+iam_managed_policy: []
+##################################
+# IAM Policy(Custom)
+##################################
+iam_custom_policy:
+- iam_custom_policy_name        : "${env}-${project}-${region_name}-pol-eks-keda"
+  iam_custom_policy_description : "${env}-${project}-${region_name}-pol-eks-keda"
+  iam_custom_policy             : {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "KedaCloudWatchRead",
+            "Effect": "Allow",
+            "Action": [
+                "cloudwatch:GetMetricData",
+                "cloudwatch:GetMetricStatistics",
+                "cloudwatch:ListMetrics",
+                "cloudwatch:DescribeAlarms"
+            ],
+            "Resource": "*"
+        }
+    ]
+}

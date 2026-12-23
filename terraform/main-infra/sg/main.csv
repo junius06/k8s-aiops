@@ -4,7 +4,9 @@ id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule
 102,${env}-${project}-${region_name}-sg-eks-cluster,egress,10250,10250,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(Kubelet)
 103,${env}-${project}-${region_name}-sg-eks-cluster,ingress,53,53,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to EKS Cluster DNS - TCP
 104,${env}-${project}-${region_name}-sg-eks-cluster,ingress,53,53,UDP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to EKS Cluster DNS - UDP
-105,${env}-${project}-${region_name}-sg-eks-cluster,egress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(ALB Controller Webhook)
+105,${env}-${project}-${region_name}-sg-eks-cluster,egress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(ALB Controller / KEDA Webhook)
+106,${env}-${project}-${region_name}-sg-eks-cluster,egress,6443,6443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(KEDA Metrics API Server)
+107,${env}-${project}-${region_name}-sg-eks-cluster,egress,10251,10251,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(Metrics Server)
 
 201,${env}-${project}-${region_name}-sg-eks-worker,ingress,10250,10250,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(Kubelet)
 203,${env}-${project}-${region_name}-sg-eks-worker,ingress,-1,-1,-1,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to Node Connect
@@ -15,7 +17,9 @@ id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule
 210,${env}-${project}-${region_name}-sg-eks-worker,egress,443,443,TCP,0.0.0.0/0,,,EKS Node to AWS APIs and ECR (HTTPS)
 211,${env}-${project}-${region_name}-sg-eks-worker,egress,53,53,UDP,10.200.0.2/32,,,EKS Node to VPC DNS Resolver (UDP)
 212,${env}-${project}-${region_name}-sg-eks-worker,egress,53,53,TCP,10.200.0.2/32,,,EKS Node to VPC DNS Resolver (TCP)
-213,${env}-${project}-${region_name}-sg-eks-worker,ingress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(ALB Controller Webhook)
+213,${env}-${project}-${region_name}-sg-eks-worker,ingress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(ALB Controller / KEDA Webhook)
 214,${env}-${project}-${region_name}-sg-eks-worker,ingress,8080,8080,TCP,,${env}-${project}-${region_name}-sg-alb,,ALB to EKS Node(Ingress)
+215,${env}-${project}-${region_name}-sg-eks-worker,ingress,6443,6443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(KEDA Metrics API Server)
+216,${env}-${project}-${region_name}-sg-eks-worker,ingress,10251,10251,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(Metrics Server)
 300,${env}-${project}-${region_name}-sg-alb,ingress,80,80,TCP,0.0.0.0/0,,,Internet to ALB
 301,${env}-${project}-${region_name}-sg-alb,egress,8080,8080,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,ALB to EKS Node(ArgoCD)

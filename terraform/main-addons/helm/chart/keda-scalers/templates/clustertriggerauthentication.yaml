@@ -1,0 +1,12 @@
+{{- range $name, $auth := .Values.clusterTriggerAuthentications }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ClusterTriggerAuthentication
+metadata:
+  name: {{ $name }}
+spec:
+  {{- with $auth.podIdentity }}
+  podIdentity:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

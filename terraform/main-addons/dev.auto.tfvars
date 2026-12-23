@@ -1,5 +1,8 @@
 region      = "ap-northeast-2"
 env         = "dev"
-project     = "aiops"
+project     = "morae"
 region_name = "seoul"
-account_id  = "181438959968"
+account_id  = "355606404223"
+
+# aiops
+# 181438959968

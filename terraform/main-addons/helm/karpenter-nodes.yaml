@@ -60,9 +60,8 @@ helm_values:
           operator: "In"
           values:
             - "on-demand"
-      # (선택) 필요 시 리소스 상한 및 축소 정책 추가
-      # limits:
-      #   cpu: "100"
-      # disruption:
-      #   consolidationPolicy: WhenEmptyOrUnderutilized
-      #   consolidateAfter: 1m
+      limits:
+        cpu: "16"
+      disruption:
+        consolidationPolicy: WhenEmptyOrUnderutilized
+        consolidateAfter: 1m

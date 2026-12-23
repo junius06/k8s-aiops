@@ -1,0 +1,49 @@
+tier: "3-controllers"
+helm_namespace        : "keda"
+helm_create_namespace : true
+helm_repository       : "https://kedacore.github.io/charts"
+helm_chart            : "keda"
+helm_chart_version    : "2.19.0"
+helm_local_chart_path : ""
+helm_atomic           : true
+helm_wait             : true
+helm_cleanup_on_fail  : true
+helm_timeout          : 600
+
+helm_values:
+  operator:
+    replicaCount: 1
+  metricsServer:
+    replicaCount: 1
+  webhooks:
+    enabled: true
+    replicaCount: 1
+  serviceAccount:
+    operator:
+      create: true
+      name: "keda-operator"
+    metricServer:
+      create: false
+      name: "keda-operator" # keda-operator SA를 공유해 동일 Pod Identity 사용 (create=false이므로 중복 생성 안 함)
+  resources:
+    operator:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    metricServer:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    webhooks:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi

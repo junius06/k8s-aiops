@@ -1,0 +1,19 @@
+{{- range $name, $so := .Values.scaledObjects }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+  namespace: {{ $so.namespace | default "default" }}
+spec:
+  scaleTargetRef:
+    name: {{ $so.targetDeployment | quote }}
+  pollingInterval: {{ $so.pollingInterval | default 30 }}
+  cooldownPeriod: {{ $so.cooldownPeriod | default 60 }}
+  minReplicaCount: {{ $so.minReplicaCount | default 1 }}
+  maxReplicaCount: {{ $so.maxReplicaCount | default 10 }}
+  {{- with $so.triggers }}
+  triggers:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
