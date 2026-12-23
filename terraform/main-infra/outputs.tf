@@ -42,3 +42,27 @@ output "eks_cluster_endpoints" {
     cluster_name => eks_mod.eks_cluster[cluster_name].endpoint
   }
 }
+
+output "ec2_instance_ids" {
+  description = "EC2 인스턴스 이름별 인스턴스 ID 맵"
+  value = {
+    for ec2_name, ec2_mod in module.ec2 :
+    ec2_name => ec2_mod.ec2[ec2_name].id
+  }
+}
+
+output "ec2_private_ips" {
+  description = "EC2 인스턴스 이름별 Private IP 맵"
+  value = {
+    for ec2_name, ec2_mod in module.ec2 :
+    ec2_name => ec2_mod.ec2[ec2_name].private_ip
+  }
+}
+
+output "ec2_public_ips" {
+  description = "EC2 인스턴스 이름별 Public IP 맵"
+  value = {
+    for ec2_name, ec2_mod in module.ec2 :
+    ec2_name => ec2_mod.ec2[ec2_name].public_ip
+  }
+}

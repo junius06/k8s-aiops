@@ -1,0 +1,36 @@
+ec2_name          : "${env}-${project}-${region_name}-ec2-eks-mgmt-01a"
+ec2_vpc           : "${env}-${project}-${region_name}-vpc"
+ec2_iam_profile   : "${env}-${project}-${region_name}-role-eks-mgmt" # 없다면 ""
+ec2_ami           : "ami-03b2d6f594b42a5e6" # AMI 없을 시, Error: collecting instance settings: couldn't find resource 발생
+ec2_instance_type : "t4g.large"
+ec2_keypair       : "dev-aiops-seoul-key"
+ec2_root_eni:
+  ec2_root_eni_subnet              : "${env}-${project}-${region_name}-sbn-eks-pub-a"
+  ec2_root_eni_attach_eip          : "false"
+  ec2_root_eni_ip                  : "10.200.0.100"
+  ec2_root_eni_sg                  : ["${env}-${project}-${region_name}-sg-eks-mgmt"]
+  ec2_root_eni_source_dest_check   : "true"
+ec2_sub_eni: []
+ec2_root_volume:
+  ec2_root_volume_type             : "gp3"
+  ec2_root_volume_size             : "20"
+  ec2_root_volume_iops             : ""
+  ec2_root_volume_throughput       : ""
+  ec2_root_volume_sub_tag          : {}
+ec2_sub_volume: []
+  # - ec2_sub_volume_device_name       : "/dev/sdb"
+  #   ec2_sub_volume_type              : "gp3"
+  #   ec2_sub_volume_size              : "20"
+  #   ec2_sub_volume_iops              : ""
+  #   ec2_sub_volume_throughput        : ""
+  #   ec2_sub_volume_availability_zone : "${region}a"
+  #   ec2_sub_volume_sub_tag           : {}
+ec2_encrypt         : "false"
+ec2_kms_key_arn     : ""
+ec2_user_data_file  : "ec2-eks-mgmt-01a.sh"
+ec2_metadata_options :
+  http_put_response_hop_limit : "1"
+  http_tokens : "required"
+ec2_tags            :
+  "Name": "${env}-${project}-${region_name}-ec2-eks-mgmt-01a"
+  "Schedule": "Y"

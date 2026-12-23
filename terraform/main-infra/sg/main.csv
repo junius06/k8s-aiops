@@ -7,6 +7,7 @@ id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule
 105,${env}-${project}-${region_name}-sg-eks-cluster,egress,9443,9443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(ALB Controller / KEDA Webhook)
 106,${env}-${project}-${region_name}-sg-eks-cluster,egress,6443,6443,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(KEDA Metrics API Server)
 107,${env}-${project}-${region_name}-sg-eks-cluster,egress,10251,10251,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Cluster to EKS Node(Metrics Server)
+108,${env}-${project}-${region_name}-sg-eks-cluster,ingress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-mgmt,,EKS Mgmt EC2 to EKS Cluster(API)
 
 201,${env}-${project}-${region_name}-sg-eks-worker,ingress,10250,10250,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(Kubelet)
 203,${env}-${project}-${region_name}-sg-eks-worker,ingress,-1,-1,-1,,${env}-${project}-${region_name}-sg-eks-worker,,EKS Node to Node Connect
@@ -23,3 +24,8 @@ id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule
 216,${env}-${project}-${region_name}-sg-eks-worker,ingress,10251,10251,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Cluster to EKS Node(Metrics Server)
 300,${env}-${project}-${region_name}-sg-alb,ingress,80,80,TCP,0.0.0.0/0,,,Internet to ALB
 301,${env}-${project}-${region_name}-sg-alb,egress,8080,8080,TCP,,${env}-${project}-${region_name}-sg-eks-worker,,ALB to EKS Node(ArgoCD)
+400,${env}-${project}-${region_name}-sg-eks-mgmt,egress,443,443,TCP,0.0.0.0/0,,,EKS Mgmt EC2 to Internet / AWS APIs (HTTPS)
+401,${env}-${project}-${region_name}-sg-eks-mgmt,egress,80,80,TCP,0.0.0.0/0,,,EKS Mgmt EC2 to Internet (HTTP)
+402,${env}-${project}-${region_name}-sg-eks-mgmt,egress,53,53,UDP,10.200.0.2/32,,,EKS Mgmt EC2 to VPC DNS Resolver (UDP)
+403,${env}-${project}-${region_name}-sg-eks-mgmt,egress,53,53,TCP,10.200.0.2/32,,,EKS Mgmt EC2 to VPC DNS Resolver (TCP)
+404,${env}-${project}-${region_name}-sg-eks-mgmt,egress,443,443,TCP,,${env}-${project}-${region_name}-sg-eks-cluster,,EKS Mgmt EC2 to EKS Cluster(API)
