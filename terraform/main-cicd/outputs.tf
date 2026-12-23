@@ -20,3 +20,7 @@ output "eks_deployment" {
     enabled = local.release.enabled
   }
 }
+
+output "ecr_repository_urls" {
+  value = { for key, repo in aws_ecr_repository.build : key => repo.repository_url }
+}

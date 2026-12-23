@@ -1,6 +1,6 @@
-#########################################
+################
 # 공통 사항
-#########################################
+################
 locals {
   template_vars = {
     env         = var.env
@@ -11,9 +11,9 @@ locals {
   }
 }
 
-#########################################
+################
 # CodeBuild
-#########################################
+################
 locals {
   options      = { for k, p in local.codebuilds : k => p.additional_options if can(p.additional_options) }
   ec2_specs    = { for k, p in local.codebuilds : k => p.ec2 if p.computing == "ec2" && can(p.ec2.environment_image) }
@@ -180,9 +180,9 @@ locals {
   }
 }
 
-#########################################
+################
 # CodeDeploy
-#########################################
+################
 locals {
   release_config     = yamldecode(templatefile("${path.module}/codedeploy/values.yaml", local.template_vars))
   service_namespaces = ["application"]
@@ -196,9 +196,9 @@ locals {
   })
 }
 
-#########################################
+################
 # CodePipeline
-#########################################
+################
 locals {
   pipeline_files = {
     for filename in fileset("${path.module}/codepipeline", "*.yaml") :
@@ -222,5 +222,15 @@ locals {
       project    = module.codebuild[k].name
       repository = repo.repository_url
     } if contains(keys(local.projects), k)
+  }
+}
+
+################
+# Workloads
+################
+locals {
+  workload_permissions = {
+    for service, permission in local.release.workloads :
+    service => permission if local.release.enabled && permission.enabled
   }
 }
