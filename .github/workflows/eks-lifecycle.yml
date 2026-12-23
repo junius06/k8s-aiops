@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 235
     environment: eks-dev
     env:
-      AWS_REGION: ap-northeast-2
+      AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_PAGER: ''
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: '0'
@@ -31,56 +31,76 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.13.3
           terraform_wrapper: false
+
       - uses: azure/setup-helm@v4
         with:
           version: v3.19.0
+
       - uses: azure/setup-kubectl@v4
         with:
           version: v1.36.0
+
       - name: Install YAML parser
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install PyYAML==6.0.2
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
       - name: Test lifecycle and render release charts offline
         if: inputs.operation == 'start'
         run: |
           python3 -B -m unittest discover -s .github/lifecycle
           python3 -B -m unittest discover -s terraform/main-cicd/tests
-      - name: Validate AWS role configuration
-        env:
-          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
-        run: |
-          if [[ -z "$AWS_ROLE_ARN" ]]; then
-            echo "Set AWS_ROLE_ARN as a repository/environment variable or secret for the eks-dev environment." >&2
-            exit 1
-          fi
-          if [[ ! "$AWS_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/.+ ]]; then
-            echo "AWS_ROLE_ARN must be an IAM role ARN in the form arn:aws:iam::<account-id>:role/<role-name>." >&2
-            exit 1
-          fi
-      - uses: aws-actions/configure-aws-credentials@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
-          aws-region: ap-northeast-2
-          role-duration-seconds: 14400
-          role-session-name: eks-${{ inputs.operation }}-${{ github.run_id }}
-          inline-session-policy: >-
-            {"Version":"2012-10-17","Statement":[
-              {"Effect":"Allow","Action":"*","Resource":"*"},
-              {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-addons/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
-              {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
-              {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
-            ]}
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/dev-k8s-aiops-githubActions-role # ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-actions-${{ github.run_id }}
+          role-duration-seconds: 3600
+
+        # env:
+        #   AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
+        # run: |
+        #   if [[ -z "$AWS_ROLE_ARN" ]]; then
+        #     echo "Set AWS_ROLE_ARN as a repository/environment variable or secret for the eks-dev environment." >&2
+        #     exit 1
+        #   fi
+        #   if [[ ! "$AWS_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/.+ ]]; then
+        #     echo "AWS_ROLE_ARN must be an IAM role ARN in the form arn:aws:iam::<account-id>:role/<role-name>." >&2
+        #     exit 1
+        #   fi
+
+      - name: Verify AWS Identity
+        run: |
+          aws sts get-caller-identity
+
+      # - uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+      #     role-duration-seconds: 14400
+      #     role-session-name: eks-${{ inputs.operation }}-${{ github.run_id }}
+      #     inline-session-policy: >-
+      #       {"Version":"2012-10-17","Statement":[
+      #         {"Effect":"Allow","Action":"*","Resource":"*"},
+      #         {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-addons/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
+      #         {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
+      #         {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
+      #       ]}
+
       - name: Prepare isolated Terraform roots
         run: |
           export WORK="$RUNNER_TEMP/eks-lifecycle"
           echo "WORK=$WORK" >> "$GITHUB_ENV"
           echo "KUBECONFIG=$RUNNER_TEMP/eks-config" >> "$GITHUB_ENV"
           python3 .github/lifecycle/prepare.py
+
       - name: Run ordered lifecycle
         run: python3 .github/lifecycle/run.py
