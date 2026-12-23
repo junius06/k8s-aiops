@@ -97,12 +97,6 @@ def releases(config):
 
 
 def start(config):
-    for root in (INFRA, ADDONS):
-        if not managed(root):
-            raise RuntimeError(
-                f"No existing resources in s3://{BUCKET}/{root.name}/terraform.tfstate; "
-                "refusing to apply against an empty state. Migrate the existing local state to this S3 key first."
-            )
     tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
     ready(cluster, config["addons"])

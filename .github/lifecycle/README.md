@@ -10,7 +10,7 @@ Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform stat
 | --- | --- |
 | Terraform state 키 | `main-infra/terraform.tfstate`, `main-addons/terraform.tfstate`, `main-cicd/terraform.tfstate` |
 
-Terraform은 apply와 destroy 결과를 위 state 키에 기록합니다. 기존 state가 로컬 파일에만 있다면 먼저 S3 backend로 안전하게 마이그레이션해야 합니다. 빈 원격 state로 기존 리소스를 apply하면 중복 생성 시도가 발생하고, stop하면 기존 state가 관리하는 전체 환경이 삭제됩니다. 잠금에 쓰는 `.tflock`은 작업이 끝나면 Terraform이 해제합니다.
+최초 실행이나 `stop` 이후에는 S3에 state 파일이 없거나 비어 있어도 `start`가 `main-infra`부터 순서대로 apply를 실행합니다. Terraform은 결과를 위 state 키에 기록합니다. 기존 리소스가 남아 있고 state가 로컬에만 있다면 중복 생성을 피하기 위해 먼저 S3로 마이그레이션하세요.
 
 ## 처음 한 번 준비할 항목
 
