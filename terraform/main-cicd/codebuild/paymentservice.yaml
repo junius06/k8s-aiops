@@ -2,7 +2,7 @@
 enabled: true
 auto_build:
   on_create: false # 첫 빌드는 CodePipeline initial_release에서 요청
-build_name: "${project}-${env}-paymentservice"
+build_name: "${env}-${project}-paymentservice"
 project_type: default_project
 description: "Build the Online Boutique paymentservice image for ${env}"
 public_build_access: false
@@ -56,7 +56,7 @@ ec2:
 
 service_role:
   create: true
-  role_name: "${project}-${env}-paymentservice-codebuild"
+  role_name: "${env}-${project}-paymentservice-codebuild"
 
 additional_options:
   auto_retry: 0

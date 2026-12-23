@@ -13,7 +13,7 @@ import prepare
 
 
 class PreparationTests(unittest.TestCase):
-    def test_isolated_roots(self):
+    def test_existing_root_names_and_state_keys(self):
         settings = Path("terraform/main-infra/dev.auto.tfvars").read_text()
         account = next(line.split('"')[1] for line in settings.splitlines() if line.startswith("account_id"))
         for operation in ("start", "stop"):
@@ -25,17 +25,22 @@ class PreparationTests(unittest.TestCase):
                 for root in run.ROOTS:
                     backend = json.loads((work / root.name / "backend_override.tf.json").read_text())
                     self.assertEqual(backend["terraform"]["backend"]["s3"]["key"],
-                                     f"actions/dev/{root.name}/terraform.tfstate")
+                                     f"{root.name}/terraform.tfstate")
                 config = json.loads((work / "config.json").read_text())
-                self.assertTrue(config["project"].startswith("gha-"))
+                expected_project = next(
+                    line.split('"')[1] for line in settings.splitlines() if line.startswith("project")
+                )
+                self.assertEqual(config["project"], expected_project)
                 self.assertIn("frontend", config["services"])
                 self.assertTrue((work / "main-addons/helm/aws-load-balancer-controller.yaml").is_file())
+                cicd_vars = json.loads((work / "main-cicd/terraform.tfvars.json").read_text())
+                self.assertEqual(cicd_vars["artifact_bucket_name"], "k8s-aiops-artifacts")
 
     @patch.object(run.time, "sleep")
     @patch.object(run, "aws", return_value={"ResourceTagMappingList": [{"ResourceARN": "arn:test"}]})
     def test_tagged_leftovers_fail_stop(self, aws, sleep):
         with self.assertRaises(RuntimeError):
-            run.audit("gha-test")
+            run.audit("test")
 
 
 class LifecycleTests(unittest.TestCase):
@@ -67,6 +72,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(command.call_args.args[-1], "http://example.ap-northeast-2.elb.amazonaws.com/")
         self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
                          [(root, "apply", "-auto-approve") for root in run.ROOTS])
+        self.assertTrue(all(c.args[-1] == "-lock-timeout=15m" for c in self.tf.call_args_list))
 
     def test_stores(self):
         self.apps.extend([{"type": "aws_ecr_repository", "instances": [{"attributes": {"name": "app"}}]},
@@ -76,7 +82,7 @@ class LifecycleTests(unittest.TestCase):
                                                    "Versions": [{"Key": "k", "VersionId": "2"}]}]
         with patch.object(run, "run", return_value="") as command, patch.object(
                 run, "load_balancers", side_effect=[["arn"], []]):
-            run.stop({"project": "gha-test"})
+            run.stop({"project": "test"})
         self.assertEqual([c.args[2] for c in command.call_args_list], ["wait", "delete-objects"])
         self.assertIn('"VersionId": "2"', command.call_args.args[-3])
         self.assertIn('"VersionId": "1"', command.call_args.args[-3])
@@ -85,37 +91,37 @@ class LifecycleTests(unittest.TestCase):
         self.outputs.return_value = {"eks_cluster_endpoints": {"test": "endpoint"}}
         with patch.object(run, "ready", side_effect=TimeoutError), self.assertRaises(TimeoutError):
             run.start({"addons": []})
-        self.tf.assert_called_once_with(run.INFRA, "apply", "-auto-approve", "-lock-timeout=5m")
+        self.tf.assert_called_once_with(run.INFRA, "apply", "-auto-approve", "-lock-timeout=15m")
 
     def test_order(self):
-        run.stop({"project": "gha-test"})
-        self.audit.assert_called_once_with("gha-test")
+        run.stop({"project": "test"})
+        self.audit.assert_called_once_with("test")
         self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
                          [(root, "destroy", "-auto-approve") for root in reversed(run.ROOTS)])
 
     def test_application_failure(self):
         self.uninstall.side_effect = RuntimeError
         with self.assertRaises(RuntimeError):
-            run.stop({"project": "gha-test"})
+            run.stop({"project": "test"})
         self.tf.assert_not_called()
 
     def test_destroy_failure(self):
         self.tf.side_effect = RuntimeError
         with self.assertRaises(RuntimeError):
-            run.stop({"project": "gha-test"})
+            run.stop({"project": "test"})
         self.assertEqual(self.tf.call_count, 1)
 
     def test_incomplete_cleanup(self):
         self.managed.side_effect = [self.infra, [{}], self.apps, [{"type": "repo", "name": "app"}]]
         with self.assertRaises(RuntimeError):
-            run.stop({"project": "gha-test"})
+            run.stop({"project": "test"})
         self.assertEqual(self.tf.call_count, 1)
 
     def test_active_pipeline(self):
         self.outputs.return_value = {"pipeline_name": {"pipeline": "active"}}
         with patch.object(run, "aws", return_value={"pipelineExecutionSummaries": [
                 {"status": "InProgress"}]}), self.assertRaises(RuntimeError):
-            run.stop({"project": "gha-test"})
+            run.stop({"project": "test"})
         self.uninstall.assert_not_called()
         self.tf.assert_not_called()
 

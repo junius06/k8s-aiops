@@ -55,7 +55,7 @@ data "aws_iam_policy_document" "permissions" {
   dynamic "statement" {
     for_each = length(local.connections) > 0 ? [1] : []
     content {
-      actions   = ["codeconnections:GetConnection", "codeconnections:GetConnectionToken"]
+      actions   = ["codeconnections:GetConnection", "codeconnections:GetConnectionToken", "codeconnections:UseConnection"]
       resources = local.connections
     }
   }

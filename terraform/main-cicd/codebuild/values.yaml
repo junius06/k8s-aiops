@@ -13,7 +13,7 @@ ecr:
   scan_on_push: true
 
 # 프로젝트 이름
-build_name: "${project}-${env}-backend"
+build_name: "${env}-${project}-backend"
 
 # 프로젝트 유형
 project_type: "default_project" # default_project, runner_project

@@ -94,14 +94,13 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/dev-k8s-aiops-githubActions-role
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/dev-aiops-githubActions-role
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: eks-${{ inputs.operation }}-${{ github.run_id }}
           role-duration-seconds: 3600
           inline-session-policy: >-
             {"Version":"2012-10-17","Statement":[
               {"Effect":"Allow","Action":"*","Resource":"*"},
-              {"Effect":"Deny","Action":"s3:*","Resource":["arn:aws:s3:::k8s-aiops-terraform/main-infra/*","arn:aws:s3:::k8s-aiops-terraform/main-addons/*","arn:aws:s3:::k8s-aiops-terraform/main-cicd/*"]},
               {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
               {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
             ]}
@@ -111,8 +110,8 @@ jobs:
         run: |
           aws sts get-caller-identity
 
-      # Actions 전용 Terraform 작업 디렉터리와 설정 파일을 생성합니다.
-      - name: Prepare isolated Terraform roots
+      # 기존 프로젝트 이름과 Terraform state를 사용하는 작업 디렉터리를 준비합니다.
+      - name: Prepare Terraform roots
         run: |
           export WORK="$RUNNER_TEMP/eks-lifecycle"
           echo "WORK=$WORK" >> "$GITHUB_ENV"

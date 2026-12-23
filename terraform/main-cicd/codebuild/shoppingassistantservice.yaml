@@ -2,7 +2,7 @@
 enabled: true
 auto_build:
   on_create: false
-build_name: "${project}-${env}-shoppingassistantservice"
+build_name: "${env}-${project}-shoppingassistantservice"
 project_type: default_project
 description: "Build the Online Boutique shoppingassistantservice image for ${env}"
 public_build_access: false
@@ -56,7 +56,7 @@ ec2:
 
 service_role:
   create: true
-  role_name: "${project}-${env}-shoppingassistantservice-codebuild"
+  role_name: "${env}-${project}-shoppingassistantservice-codebuild"
 
 additional_options:
   auto_retry: 0

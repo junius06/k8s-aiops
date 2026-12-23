@@ -1,5 +1,5 @@
 enabled: true
-project_name: "${project}-${env}-release"
+project_name: "${env}-${project}-release"
 # 기존 0.1.0은 차트 추가 전 태그로, 첫 실행에서만 차트는 main을 사용합니다.
 initial_release:
   enabled: true
@@ -10,6 +10,6 @@ source:
   # 첫 실행 이후에는 태그 전용 웹훅이 파이프라인을 시작합니다.
 execution_mode: QUEUED
 package:
-  name: "${project}-${env}-package"
+  name: "${env}-${project}-package"
   image: aws/codebuild/standard:7.0
   compute_type: BUILD_GENERAL1_SMALL

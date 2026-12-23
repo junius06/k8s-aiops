@@ -43,15 +43,16 @@ def prepare(work, operation):
         shutil.copytree(source / name, work / name, ignore=shutil.ignore_patterns(
             ".terraform", "*.tfstate*", "terraform.tfvars", "*.auto.tfvars*", "tests"))
     infra, cicd = work / "main-infra", work / "main-cicd"
-    # Separate resource names and state from manually managed roots.
-    settings["project"] = "gha-" + settings["project"]
+    # Use the existing project name and canonical state key for each root.
     for root in (infra, work / "main-addons", cicd):
         backend = dict(bucket=BUCKET, region=REGION, encrypt=True, use_lockfile=True,
-                       key=f"actions/dev/{root.name}/terraform.tfstate",
+                       key=f"{root.name}/terraform.tfstate",
                        expected_bucket_owner=account)
         (root / "backend_override.tf.json").write_text(json.dumps({
             "terraform": {"backend": {"s3": backend}}}))
         (root / "terraform.tfvars.json").write_text(json.dumps(settings))
+    cicd_settings = {**settings, "artifact_bucket_name": "k8s-aiops-artifacts"}
+    (cicd / "terraform.tfvars.json").write_text(json.dumps(cicd_settings))
 
     eks_file = infra / "eks/eks-svc-cluster-01.yaml"
     eks = read(eks_file)

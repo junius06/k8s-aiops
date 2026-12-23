@@ -242,12 +242,12 @@ git push origin refs/tags/0.1.1
 > 아래 항목은 현재 설정 기준으로 **배포 단계가 활성화되지 않거나 실패할 가능성**이 있습니다. apply 전에 확인하세요.
 
 1. **EKS 클러스터 이름 불일치**
-   - main-cicd(`codedeploy/values.yaml`): `${project}-${env}-${region_name}-eks-svc-cluster` → `k8s-aiops-dev-seoul-eks-svc-cluster`
+   - main-cicd(`codedeploy/values.yaml`): `${env}-${project}-${region_name}-eks-svc-cluster` → `k8s-aiops-dev-seoul-eks-svc-cluster`
    - main-infra(`eks/eks-svc-cluster-01.yaml`): `${env}-${project}-${region_name}-eks-svc-cluster-01`
    - 이름이 다르면 `auto`가 `false`로 판단되어 **배포가 영원히 꺼진 상태**가 됩니다.
    - `tests/cicd.tftest.hcl`의 `with_eks` 테스트도 `dev-k8s-aiops-ap2-eks-svc-cluster-01`을 기대하고 있어 현재 설정으로는 실패할 것으로 보입니다.
 2. **실행기 서브넷 이름 불일치**
-   - main-cicd: `${project}-${env}-${region_name}-sbn-ext-pub-a`
+   - main-cicd: `${env}-${project}-${region_name}-sbn-ext-pub-a`
    - main-infra VPC: `${env}-${project}-${region_name}-sbn-eks-pub-a`
    - 배포가 활성화되면 `data.aws_subnet.runner` 조회가 실패합니다.
 3. **main-infra와 main-cicd의 tfvars 불일치**

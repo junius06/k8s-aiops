@@ -11,6 +11,7 @@ from prepare import BUCKET, REGION
 WORK = Path(os.environ["WORK"])
 INFRA, ADDONS, CICD = ROOTS = tuple(WORK / name for name in ("main-infra", "main-addons", "main-cicd"))
 NAMESPACE = "application"
+LOCK_TIMEOUT = "15m"
 
 
 def run(*args, capture=False):
@@ -32,7 +33,7 @@ def outputs(root):
 
 
 def init(root):
-    key = f"actions/dev/{root.name}/terraform.tfstate"
+    key = f"{root.name}/terraform.tfstate"
     tf(root, "init", "-input=false", "-reconfigure", f"-backend-config=key={key}")
     backend = json.loads((root / ".terraform/terraform.tfstate").read_text())["backend"]
     config = backend["config"]
@@ -96,13 +97,19 @@ def releases(config):
 
 
 def start(config):
-    tf(INFRA, "apply", "-auto-approve", "-lock-timeout=5m")
+    for root in (INFRA, ADDONS):
+        if not managed(root):
+            raise RuntimeError(
+                f"No existing resources in s3://{BUCKET}/{root.name}/terraform.tfstate; "
+                "refusing to apply against an empty state. Migrate the existing local state to this S3 key first."
+            )
+    tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
     ready(cluster, config["addons"])
-    tf(ADDONS, "apply", "-auto-approve", "-lock-timeout=5m")
+    tf(ADDONS, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     run("kubectl", "-n", "aws-load-balancer", "rollout", "status",
         "deployment/aws-load-balancer-controller", "--timeout=10m")
-    tf(CICD, "apply", "-auto-approve", "-lock-timeout=5m")
+    tf(CICD, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     info = outputs(CICD)
     if info["eks_deployment"] != {"cluster": cluster, "enabled": True}:
         raise RuntimeError("Missing EKS deploy stage")
@@ -241,7 +248,7 @@ def stop(config):
         empty_stores(apps)
     for root in reversed(ROOTS):
         if states[root]:
-            tf(root, "destroy", "-auto-approve", "-lock-timeout=5m")
+            tf(root, "destroy", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
             verify_empty(root)
     for root in ROOTS:
         verify_empty(root)
