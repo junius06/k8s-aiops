@@ -1,10 +1,10 @@
 enabled: true
 project_name: "${env}-${project}-release"
-# 기존 0.1.0은 차트 추가 전 태그로, 첫 실행에서만 차트는 main을 사용합니다.
+# 최초 실행도 동일한 AWS 릴리스의 앱과 Helm 차트를 사용합니다.
 initial_release:
   enabled: true
-  version: "0.1.0"
-  commit: "b6a1c4ee029e9dc31550d9b42d37292b62e3c138"
+  version: "0.2.0"
+  commit: "2fe8cb6d51ef4209a5ff2114a6a69d38a91ceb25"
 source:
   service: frontend # GitHub 연결과 저장소를 가져올 프로젝트
   # 첫 실행 이후에는 태그 전용 웹훅이 파이프라인을 시작합니다.
