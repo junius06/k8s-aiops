@@ -188,6 +188,9 @@ def start(config):
     run("curl", "--fail", "--silent", "--show-error", "--retry", "40", "--retry-all-errors",
         "--retry-delay", "10", "--max-time", "10", "-o", "/dev/null", f"http://{host}/")
     print(f"Frontend: http://{host}/", flush=True)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(f"### Frontend\n\n[http://{host}/](http://{host}/)\n")
 
 
 def uninstall(config):

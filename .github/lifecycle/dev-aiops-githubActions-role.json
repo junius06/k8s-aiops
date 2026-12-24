@@ -83,6 +83,19 @@
       }
     },
     {
+      "Sid": "FrontendTargetGroup",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateTargetGroup",
+        "elasticloadbalancing:ModifyTargetGroup",
+        "elasticloadbalancing:ModifyTargetGroupAttributes",
+        "elasticloadbalancing:DeleteTargetGroup",
+        "elasticloadbalancing:AddTags",
+        "elasticloadbalancing:RemoveTags"
+      ],
+      "Resource": "arn:aws:elasticloadbalancing:ap-northeast-2:181438959968:targetgroup/dev-aiops-seoul-tg-frontend/*"
+    },
+    {
       "Sid": "FindConnections",
       "Effect": "Allow",
       "Action": [

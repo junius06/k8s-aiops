@@ -28,6 +28,14 @@ Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform stat
 - **배포 버전** — 실행 커밋에서 도달 가능한 가장 높은 정식 버전 태그를 사용합니다. 앱과 Helm 차트는 항상 같은 커밋에서 가져옵니다.
 - **stop** — 진행 중인 파이프라인이 있으면 중단합니다. Helm 릴리스와 전용 `application` 네임스페이스 전체를 삭제하고 ALB 삭제를 기다립니다. ECR과 아티팩트 버킷을 비운 후 main-cicd → main-addons → main-infra 순으로 `terraform destroy -auto-approve`를 실행합니다. 세 상태의 관리 리소스, 클러스터 ALB와 프로젝트·환경 태그로 조회되는 AWS 리소스를 출력합니다. 상태 밖의 태그 없는 리소스는 이 검사에서 누락될 수 있습니다. 중간 단계가 실패하면 다음 삭제 단계로 넘어가지 않습니다.
 
+### 프런트엔드 접속
+
+다음 배포 전에 [실행 역할 정책](dev-aiops-githubActions-role.json)의 `FrontendTargetGroup` 권한을 GitHub Actions 역할에 반영합니다. Terraform이 `dev-aiops-seoul-tg-frontend`를 생성하고, AWS Load Balancer Controller가 `dev-aiops-seoul-alb-ext-frontend`를 만들고 Pod IP를 등록합니다. 기존 `sg-alb` 보안 그룹을 사용해 HTTP 80에서 Pod 8080으로 전달합니다. 프런트엔드 Ingress 템플릿은 인프라 설정과 함께 패키징하므로 기존 0.2.0 앱 태그에도 적용됩니다.
+
+`start`가 외부 HTTP 응답을 확인하면 GitHub Actions 실행 요약에 현재 URL을 표시합니다. `stop`으로 ALB가 삭제되면 기존 DNS 주소는 만료됩니다. ALB 이름을 고정해도 재생성 시 DNS 주소는 바뀔 수 있습니다.
+
+### 아티팩트 버킷
+
 main-cicd의 CodePipeline/CodeBuild 아티팩트 버킷은 `k8s-aiops-artifacts`입니다. `start`는 버킷이 없으면 생성하고, main-cicd 상태에서 이미 관리 중이면 계속 관리합니다. 상태에 없는 기존 버킷은 계정과 서울 리전을 확인한 뒤 참조만 합니다. 이 경우 버전 관리, 암호화, 퍼블릭 액세스 차단 설정은 기존 값을 유지하며 `stop`도 버킷과 객체를 삭제하지 않습니다.
 
 **종료하면 기존 ECR 이미지와 배포 아티팩트 버킷의 모든 버전도 삭제됩니다.** 상태 버킷은 삭제 범위에서 제외됩니다. 종료 중에는 별도 Git 태그 배포나 수동 파이프라인 실행을 피하세요. `application` 네임스페이스에는 별도 워크로드를 배포하지 마세요.

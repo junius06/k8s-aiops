@@ -12,6 +12,12 @@ metadata:
   name: {{ .Chart.Name }}
   namespace: {{ .Release.Namespace | quote }}
   annotations:
+    {{- with .Values.ingress.loadBalancerName }}
+    alb.ingress.kubernetes.io/load-balancer-name: {{ . | quote }}
+    {{- end }}
+    {{- with .Values.ingress.targetGroupArn }}
+    alb.ingress.kubernetes.io/actions.forward-frontend: {{ dict "type" "forward" "targetGroupARN" . | toJson | quote }}
+    {{- end }}
     alb.ingress.kubernetes.io/scheme: {{ .Values.ingress.scheme | quote }}
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: {{ $ports | toJson | quote }}
@@ -36,7 +42,27 @@ spec:
             pathType: Prefix
             backend:
               service:
+                {{- if .Values.ingress.targetGroupArn }}
+                name: forward-frontend
+                port:
+                  name: use-annotation
+                {{- else }}
                 name: {{ .Chart.Name }}
                 port:
                   number: {{ .Values.servicePort }}
+                {{- end }}
+{{- with .Values.ingress.targetGroupArn }}
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: frontend
+  namespace: {{ $.Release.Namespace | quote }}
+spec:
+  targetGroupARN: {{ . | quote }}
+  targetType: ip
+  serviceRef:
+    name: frontend
+    port: {{ $.Values.servicePort }}
+{{- end }}
 {{- end }}

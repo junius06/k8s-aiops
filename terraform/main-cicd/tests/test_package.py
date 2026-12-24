@@ -1,5 +1,6 @@
 """Offline release integration checks from repository root."""
 from pathlib import Path
+import json
 import os
 import subprocess
 import sys
@@ -192,8 +193,23 @@ source "$0"
                 (src / name).symlink_to((package.CHARTS / name).resolve(), target_is_directory=True)
             (src / "releases.yaml").write_text("services: [frontend]\n")
             build.return_value = {"frontend": dict(repository="test.ecr/frontend", tag=VERSION, digest=DIGEST)}
+            settings = dict(loadBalancerName="dev-aiops-seoul-alb-ext-frontend",
+                            targetGroupArn="arn:aws:elasticloadbalancing:ap-northeast-2:123456789012:targetgroup/dev-aiops-seoul-tg-frontend/1234567890abcdef",
+                            securityGroups=["sg-12345678"])
             with patch.object(package, "CHARTS", src):
-                package.package(self.projects, VERSION, SHA, SHA, root / "bundle")
+                package.package(self.projects, VERSION, SHA, SHA, root / "bundle",
+                                (settings, src / "frontend/templates/ingress.yaml"))
+            chart = root / "bundle/charts/frontend"
+            rendered = subprocess.check_output(["helm", "template", "test", str(chart), "--namespace", "application"])
+            docs = {doc["kind"]: doc for doc in yaml.safe_load_all(rendered)}
+            annotations = docs["Ingress"]["metadata"]["annotations"]
+            prefix = "alb.ingress.kubernetes.io/"
+            self.assertEqual(annotations[prefix + "load-balancer-name"], settings["loadBalancerName"])
+            action = json.loads(annotations[prefix + "actions.forward-frontend"])
+            self.assertEqual(action["targetGroupARN"], settings["targetGroupArn"])
+            binding = docs["TargetGroupBinding"]["spec"]
+            self.assertEqual(binding["targetGroupARN"], action["targetGroupARN"])
+            self.assertEqual(binding["serviceRef"], {"name": "frontend", "port": 80})
             build.assert_called_once_with({"frontend": self.projects["frontend"]}, VERSION, SHA)
             self.assertEqual((root / "bundle/releases.txt").read_text(), "frontend\n")
 

@@ -81,7 +81,7 @@ def build(projects, version, sha):
     return release
 
 
-def package(projects, version, sha, chart_commit, bundle):
+def package(projects, version, sha, chart_commit, bundle, frontend=None):
     if not re.fullmatch(VERSION, version) or not all(re.fullmatch("[0-9a-f]{40}", v) for v in (sha, chart_commit)):
         raise ValueError("Invalid release version or Git commit")
     if sha != chart_commit:
@@ -114,6 +114,11 @@ def package(projects, version, sha, chart_commit, bundle):
         metadata.update(version=version, appVersion=version)
         (dst / "Chart.yaml").write_text(yaml.safe_dump(metadata, sort_keys=False))
         values = yaml.safe_load((dst / "values.yaml").read_text())
+        if name == "frontend" and frontend and values["ingress"]["enabled"]:
+            # The infrastructure template also supports releases predating named ALBs.
+            settings, template = frontend
+            values["ingress"].update(settings)
+            shutil.copyfile(template, dst / "templates/ingress.yaml")
         if name in images:
             values["image"].update(images[name])
         values.update(sourceCommit=sha, chartCommit=chart_commit)
@@ -127,5 +132,7 @@ def package(projects, version, sha, chart_commit, bundle):
 
 
 if __name__ == "__main__":
+    settings = json.loads(Path("/tmp/frontend.json").read_text())
     package(json.loads(Path("/tmp/projects.json").read_text()), os.environ["RELEASE_VERSION"],
-            os.environ["RELEASE_COMMIT"], os.environ["CHART_COMMIT"], Path("bundle"))
+            os.environ["RELEASE_COMMIT"], os.environ["CHART_COMMIT"], Path("bundle"),
+            (settings, Path("/tmp/frontend-ingress.yaml")) if settings else None)

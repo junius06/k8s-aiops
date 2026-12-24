@@ -45,13 +45,17 @@ run "cicd" {
 run "with_eks" {
   command = plan
   variables {
-    project     = "k8s-aiops"
+    project     = "aiops"
     env         = "dev"
-    region_name = "ap2"
+    region_name = "seoul"
   }
   override_data {
     target = data.aws_eks_clusters.available[0]
-    values = { names = ["dev-k8s-aiops-ap2-eks-svc-cluster-01"] }
+    values = { names = ["dev-aiops-seoul-eks-svc-cluster-01"] }
+  }
+  assert {
+    condition     = local.frontend_alb == "dev-aiops-seoul-alb-ext-frontend" && aws_lb_target_group.frontend[0].name == "dev-aiops-seoul-tg-frontend"
+    error_message = "Frontend names must match the deployment prefix."
   }
   assert {
     condition     = output.eks_deployment.enabled && length(terraform_data.initial_release) == 1

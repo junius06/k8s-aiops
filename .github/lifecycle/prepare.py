@@ -44,6 +44,8 @@ def prepare(work, operation):
         shutil.copytree(source / name, work / name, ignore=shutil.ignore_patterns(
             ".terraform", "*.tfstate*", "terraform.tfvars", "*.auto.tfvars*", "tests"))
     infra, cicd = work / "main-infra", work / "main-cicd"
+    frontend = Path("helm-charts/frontend/templates/ingress.yaml")
+    shutil.copyfile(frontend, cicd / "frontend-ingress.yaml")
     # Use the existing project name and canonical state key for each root.
     for root in (infra, work / "main-addons", cicd):
         backend = dict(bucket=BUCKET, region=REGION, encrypt=True, use_lockfile=True,

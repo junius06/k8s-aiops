@@ -144,7 +144,7 @@ module "codepipeline" {
 resource "terraform_data" "initial_release" {
   for_each = { for k, p in local.codepipelines : k => p if try(p.initial_release.enabled, false) }
 
-  depends_on = [kubernetes_cluster_role_binding_v1.namespace_creator, module.release_trigger, module.eks_release, module.artifact_store, module.codebuild]
+  depends_on = [kubernetes_cluster_role_binding_v1.namespace_creator, kubernetes_role_binding_v1.frontend_binding, module.release_trigger, module.eks_release, module.artifact_store, module.codebuild]
 
   lifecycle {
     precondition {
@@ -221,6 +221,8 @@ module "package" {
             "mkdir bundle",
             "echo '${base64encode(local.release_target)}' | base64 -d > bundle/target.txt",
             "echo '${base64encode(jsonencode(local.release_projects))}' | base64 -d > /tmp/projects.json",
+            "echo '${filebase64(local.frontend_template)}' | base64 -d > /tmp/frontend-ingress.yaml",
+            "echo '${base64encode(jsonencode(local.frontend_settings))}' | base64 -d > /tmp/frontend.json",
             "echo '${filebase64("${path.module}/codepipeline/package.py")}' | base64 -d > /tmp/package.py",
             "python3 -m pip install --quiet PyYAML==6.0.2",
             "python3 -I /tmp/package.py"
