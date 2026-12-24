@@ -3,9 +3,11 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
+import frontend_tls
 from prepare import ARTIFACT_BUCKET, BUCKET, REGION
 
 WORK = Path(os.environ["WORK"])
@@ -149,7 +151,32 @@ def reuse_artifacts(account):
     return True
 
 
+def adopt_https_rule(config):
+    # One-time migration from the manually enabled listener. Only consider the
+    # ALB group already owned by this Terraform backend, never a name-only match.
+    prefix = config["frontend_alb"].removesuffix("-alb-ext-frontend")
+    resources = managed(INFRA)
+    groups = [g["id"] for g in attributes(resources, "aws_security_group")
+              if g.get("name") == prefix + "-sg-alb"]
+    if not groups:
+        return
+    group, = groups
+    if any(rule.get("security_group_id") == group and rule.get("from_port") == 443
+           for rule in attributes(resources, "aws_security_group_rule")):
+        return
+    rules = aws("ec2", "describe-security-group-rules", "--filters",
+                f"Name=group-id,Values={group}")["SecurityGroupRules"]
+    if any(not r["IsEgress"] and r["IpProtocol"] == "tcp" and r["FromPort"] == r["ToPort"] == 443
+           and r.get("CidrIpv4") == "0.0.0.0/0" for r in rules):
+        (INFRA / "adopt_https.tf").write_text(
+            'import {\n'
+            f'  to = module.sg["{prefix}-vpc"].aws_security_group_rule.cidr_block_rules["302"]\n'
+            f'  id = "{group}_ingress_tcp_443_443_0.0.0.0/0"\n'
+            '}\n')
+
+
 def start(config):
+    adopt_https_rule(config)
     tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
     ready(cluster, config["addons"])
@@ -185,12 +212,24 @@ def start(config):
                "-o", "jsonpath={.status.loadBalancer.ingress[0].hostname}", capture=True)
     if not re.fullmatch(r"[a-zA-Z0-9-]+[.]" + re.escape(REGION) + r"[.]elb[.]amazonaws[.]com", host):
         raise RuntimeError(f"Unexpected ALB hostname: {host}")
-    run("curl", "--fail", "--silent", "--show-error", "--retry", "40", "--retry-all-errors",
-        "--retry-delay", "10", "--max-time", "10", "-o", "/dev/null", f"http://{host}/")
-    print(f"Frontend: http://{host}/", flush=True)
+    url = f"https://{config.get('frontend_host') or host}/"
+    print(f"Frontend ALB: {host}", flush=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        trust = []
+        if not config.get("frontend_host"):
+            arn, pem = frontend_tls.enable(config, host, aws, run)
+            cert = Path(tmp) / "frontend.pem"
+            cert.write_text(pem, encoding="ascii")
+            trust = ["--cacert", str(cert)]
+            run("openssl", "x509", "-in", str(cert), "-noout", "-fingerprint", "-sha256", "-enddate")
+        run("curl", "--fail", "--silent", "--show-error", "--retry", "40", "--retry-all-errors",
+            "--retry-delay", "10", "--max-time", "10", *trust, "-o", "/dev/null", url)
+        if trust:
+            frontend_tls.cleanup(config, aws, keep=arn)
+    print(f"Frontend: {url}", flush=True)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-            summary.write(f"### Frontend\n\n[http://{host}/](http://{host}/)\n")
+            summary.write(f"### Frontend\n\n[{url}]({url})\n")
 
 
 def uninstall(config):
@@ -273,6 +312,8 @@ def verify_empty(root):
 
 
 def still_present(arn):
+    if arn.startswith(f"arn:aws:acm:{REGION}:") and ":certificate/" in arn:
+        return arn in frontend_tls.inventory()
     # Tagging can lag EC2 deletion. Filter by ID so a missing resource returns
     # an empty list, while API and permission errors still fail the audit.
     match = re.fullmatch(r"arn:aws:ec2:[^:]+:\d+:(instance|volume|security-group-rule)/([\w-]+)", arn)
@@ -352,6 +393,9 @@ def stop(config):
         uninstall(config)
         if before:
             run("aws", "elbv2", "wait", "load-balancers-deleted", "--load-balancer-arns", *before)
+    # Also retry cleanup after a partial stop with empty Terraform state.
+    frontend_tls.cleanup(config, aws)
+    if apps:
         empty_stores(apps)
     for root in reversed(ROOTS):
         if states[root]:

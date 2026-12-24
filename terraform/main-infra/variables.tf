@@ -55,3 +55,8 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "frontend_https" {
+  type    = bool
+  default = false
+}

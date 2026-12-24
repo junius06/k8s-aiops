@@ -14,6 +14,21 @@ import prepare
 
 
 class PreparationTests(unittest.TestCase):
+    def test_existing_https_rule_is_imported_only_for_managed_group(self):
+        groups = [{"type": "aws_security_group", "instances": [{"attributes": {
+            "name": "dev-aiops-seoul-sg-alb", "id": "sg-example"}}]}]
+        rule = dict(IsEgress=False, IpProtocol="tcp", FromPort=443, ToPort=443, CidrIpv4="0.0.0.0/0")
+        config = {"frontend_alb": "dev-aiops-seoul-alb-ext-frontend"}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run, "INFRA", Path(tmp)), patch.object(
+                run, "managed", side_effect=[[], groups]), patch.object(
+                run, "aws", return_value={"SecurityGroupRules": [rule]}) as aws:
+            run.adopt_https_rule(config)
+            aws.assert_not_called()
+            run.adopt_https_rule(config)
+            block = (Path(tmp) / "adopt_https.tf").read_text()
+            self.assertIn('module.sg["dev-aiops-seoul-vpc"].aws_security_group_rule.cidr_block_rules["302"]', block)
+            self.assertIn("sg-example_ingress_tcp_443_443_0.0.0.0/0", block)
+
     @patch.object(run, "run", return_value="0.1.0")
     def test_legacy_release_cannot_deploy(self, command):
         with self.assertRaisesRegex(RuntimeError, "0.2.0"):
@@ -85,7 +100,12 @@ class PreparationTests(unittest.TestCase):
                     os.environ, AWS_REGION=prepare.REGION), patch.object(
                     prepare, "aws", side_effect=[account, "Enabled", "ami-123"]):
                 work = Path(tmp) / "roots"
-                prepare.prepare(work, operation)
+                certificate = f"arn:aws:acm:{prepare.REGION}:{account}:certificate/00000000-0000-0000-0000-000000000000"
+                with patch.dict(os.environ, FRONTEND_HOST="shop.example.com", FRONTEND_CERTIFICATE_ARN=certificate):
+                    prepare.prepare(work, operation)
+                if operation == "start":
+                    self.assertTrue(json.loads((work / "main-infra/frontend.auto.tfvars.json").read_text())["frontend_https"])
+                    self.assertEqual(json.loads((work / "main-cicd/terraform.tfvars.json").read_text())["frontend_certificate_arn"], certificate)
                 for root in run.ROOTS:
                     backend = json.loads((work / root.name / "backend_override.tf.json").read_text())
                     self.assertEqual(backend["terraform"]["backend"]["s3"]["key"],
@@ -133,6 +153,9 @@ class LifecycleTests(unittest.TestCase):
         self.uninstall = stack.enter_context(patch.object(run, "uninstall"))
         stack.enter_context(patch.object(run, "load_balancers", return_value=[]))
         self.audit = stack.enter_context(patch.object(run, "audit"))
+        self.cleanup = stack.enter_context(patch.object(run.frontend_tls, "cleanup"))
+        stack.enter_context(patch.object(run, "adopt_https_rule"))
+        self.tls = stack.enter_context(patch.object(run.frontend_tls, "enable", return_value=("arn:test", "pem")))
         self.infra = [{"type": "aws_eks_cluster", "instances": [{"attributes": {"name": "test"}}]}]
         self.apps = [{"type": "aws_codepipeline", "instances": [{"attributes": {"name": "active"}}]}]
         self.aws = stack.enter_context(patch.object(run, "aws", return_value={"pipelineExecutionSummaries": []}))
@@ -173,7 +196,10 @@ class LifecycleTests(unittest.TestCase):
             reuse.assert_called_once_with("123")
             self.assertIn("-var=reuse_artifact_bucket=true", self.tf.call_args.args)
             release.assert_called_once_with("active")
-            self.assertEqual(command.call_args.args[-1], "http://example.ap-northeast-2.elb.amazonaws.com/")
+            self.assertEqual(command.call_args.args[-1], "https://example.ap-northeast-2.elb.amazonaws.com/")
+            self.assertIn("--cacert", command.call_args.args)
+            self.assertNotIn("--insecure", command.call_args.args)
+            self.cleanup.assert_called_once_with(self.tls.call_args.args[0], self.aws, keep="arn:test")
         self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
                          [(root, "apply", "-auto-approve") for root in run.ROOTS])
         self.assertTrue(all(c.args[-1] == "-lock-timeout=15m" for c in self.tf.call_args_list))
@@ -199,6 +225,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_order(self):
         run.stop({"project": "test"})
+        self.cleanup.assert_called_once_with({"project": "test"}, self.aws)
         self.audit.assert_called_once_with("test")
         self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
                          [(root, "destroy", "-auto-approve") for root in reversed(run.ROOTS)])
@@ -227,6 +254,13 @@ class LifecycleTests(unittest.TestCase):
                 {"status": "InProgress"}]}), self.assertRaises(RuntimeError):
             run.stop({"project": "test"})
         self.uninstall.assert_not_called()
+        self.cleanup.assert_not_called()
+        self.tf.assert_not_called()
+
+    def test_retry_stop_without_state(self):
+        self.managed.side_effect = [[], [], [], [], [], []]
+        run.stop({"project": "test"})
+        self.cleanup.assert_called_once()
         self.tf.assert_not_called()
 
 

@@ -3,8 +3,13 @@
 {{- fail "ingress.scheme must be internal or internet-facing" }}
 {{- end }}
 {{- $ports := .Values.ingress.listenPorts -}}
-{{- if .Values.ingress.certificateArn -}}
-{{- $ports = append $ports (dict "HTTPS" 443) -}}
+{{- $cert := .Values.ingress.certificateArn -}}
+{{- if and (not $cert) .Values.ingress.loadBalancerName -}}
+{{- $live := lookup "networking.k8s.io/v1" "Ingress" .Release.Namespace .Chart.Name | default dict -}}
+{{- $cert = dig "metadata" "annotations" "alb.ingress.kubernetes.io/certificate-arn" "" $live -}}
+{{- end -}}
+{{- if $cert -}}
+{{- $ports = list (dict "HTTPS" 443) -}}
 {{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -21,7 +26,7 @@ metadata:
     alb.ingress.kubernetes.io/scheme: {{ .Values.ingress.scheme | quote }}
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: {{ $ports | toJson | quote }}
-    {{- with .Values.ingress.certificateArn }}
+    {{- with $cert }}
     alb.ingress.kubernetes.io/certificate-arn: {{ . | quote }}
     {{- end }}
     alb.ingress.kubernetes.io/inbound-cidrs: {{ .Values.ingress.inboundCidrs | quote }}

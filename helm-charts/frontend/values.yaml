@@ -29,7 +29,7 @@ env:
   ENV_PLATFORM: aws
   ENABLE_ASSISTANT: 'false'
 
-# ACM 인증서가 설정되면 HTTPS 443과 HTTP 80 리스너를 사용합니다.
+# ACM 인증서를 설정하면 listenPorts 대신 HTTPS 443만 사용합니다.
 ingress:
   enabled: true
   loadBalancerName: ''

@@ -1,9 +1,15 @@
+variable "frontend_certificate_arn" {
+  type    = string
+  default = ""
+}
+
 locals {
   frontend_prefix = "${var.env}-${var.project}-${var.region_name}"
   frontend_alb    = "${local.frontend_prefix}-alb-ext-frontend"
   frontend_tg     = "${local.frontend_prefix}-tg-frontend"
   frontend_settings = local.release.enabled ? {
     loadBalancerName = local.frontend_alb
+    certificateArn   = var.frontend_certificate_arn
     targetGroupArn   = aws_lb_target_group.frontend[0].arn
     securityGroups   = [data.aws_security_group.frontend[0].id]
   } : null

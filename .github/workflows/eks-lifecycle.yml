@@ -25,6 +25,8 @@ jobs:
       id-token: write
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
+      FRONTEND_CERTIFICATE_ARN: ${{ vars.FRONTEND_CERTIFICATE_ARN }}
+      FRONTEND_HOST: ${{ vars.FRONTEND_HOST }}
       AWS_PAGER: ''
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: '0'

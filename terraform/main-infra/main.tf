@@ -190,9 +190,11 @@ locals {
     for file in local.sg_files :
     local.vpcs_by_file[trimsuffix(file, ".csv")].vpc_name => {
       sg_rules = csvdecode(templatefile("${path.module}/sg/${file}", {
-        env         = var.env
-        project     = var.project
-        region_name = var.region_name
+        frontend_rule_id = var.frontend_https ? 302 : 300
+        frontend_port    = var.frontend_https ? 443 : 80
+        env              = var.env
+        project          = var.project
+        region_name      = var.region_name
       }))
     }
   }

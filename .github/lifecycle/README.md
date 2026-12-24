@@ -24,15 +24,20 @@ Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform stat
 
 [prepare.py](prepare.py)가 실행기 임시 경로에 세 루트와 모듈을 복사합니다. 세 루트에 기존 개발 설정과 프로젝트 이름을 사용합니다. 작업 복사본에서만 ARM64 이미지용 `t4g.large` 노드 2대와 EKS 버전에 맞는 AL2023 AMI를 선택합니다. 기본 노드 그룹의 Karpenter 전용 테인트를 제거하고 EKS에 애드온 버전 선택을 맡깁니다. CodeDeploy 실행기는 첫 번째 EKS 공개 서브넷에 배치됩니다.
 
-- **start** — 인프라 적용 후 클러스터, 관리형 노드 그룹, 애드온, Kubernetes 노드와 CoreDNS를 확인합니다. 이후 main-addons를 적용하고 AWS Load Balancer Controller가 준비되면 main-cicd를 적용합니다. 그 후 [run.py](run.py)가 CodePipeline을 직접 한 번 시작하고 해당 실행 ID의 성공과 Helm 릴리스 및 Deployment 롤아웃을 확인합니다. application 네임스페이스의 frontend Ingress 주소로 외부 HTTP 응답을 확인하고 URL을 출력합니다. Terraform의 중복 초기 실행은 임시 복사본에서 끕니다.
+- **start** — 인프라 적용 후 클러스터, 관리형 노드 그룹, 애드온, Kubernetes 노드와 CoreDNS를 확인합니다. 이후 main-addons를 적용하고 AWS Load Balancer Controller가 준비되면 main-cicd를 적용합니다. 그 후 [run.py](run.py)가 CodePipeline을 직접 한 번 시작하고 해당 실행 ID의 성공과 Helm 릴리스 및 Deployment 롤아웃을 확인합니다. application 네임스페이스의 frontend Ingress 주소로 외부 HTTPS 응답을 확인하고 URL을 출력합니다. Terraform의 중복 초기 실행은 임시 복사본에서 끕니다.
 - **배포 버전** — 실행 커밋에서 도달 가능한 가장 높은 정식 버전 태그를 사용합니다. 앱과 Helm 차트는 항상 같은 커밋에서 가져옵니다.
-- **stop** — 진행 중인 파이프라인이 있으면 중단합니다. Helm 릴리스와 전용 `application` 네임스페이스 전체를 삭제하고 ALB 삭제를 기다립니다. ECR과 아티팩트 버킷을 비운 후 main-cicd → main-addons → main-infra 순으로 `terraform destroy -auto-approve`를 실행합니다. 세 상태의 관리 리소스, 클러스터 ALB와 프로젝트·환경 태그로 조회되는 AWS 리소스를 출력합니다. 상태 밖의 태그 없는 리소스는 이 검사에서 누락될 수 있습니다. 중간 단계가 실패하면 다음 삭제 단계로 넘어가지 않습니다.
+- **stop** — 진행 중인 파이프라인이 있으면 중단합니다. Helm 릴리스와 전용 `application` 네임스페이스 전체를 삭제하고 ALB 삭제를 기다린 후 관리 대상 자체 서명 인증서를 삭제합니다. ECR과 아티팩트 버킷을 비운 후 main-cicd → main-addons → main-infra 순으로 `terraform destroy -auto-approve`를 실행합니다. 세 상태의 관리 리소스, 클러스터 ALB와 프로젝트·환경 태그로 조회되는 AWS 리소스를 출력합니다. 상태 밖의 태그 없는 리소스는 이 검사에서 누락될 수 있습니다. 중간 단계가 실패하면 다음 삭제 단계로 넘어가지 않습니다.
 
 ### 프런트엔드 접속
 
-다음 배포 전에 [실행 역할 정책](dev-aiops-githubActions-role.json)의 `FrontendTargetGroup` 권한을 GitHub Actions 역할에 반영합니다. Terraform이 `dev-aiops-seoul-tg-frontend`를 생성하고, AWS Load Balancer Controller가 `dev-aiops-seoul-alb-ext-frontend`를 만들고 Pod IP를 등록합니다. 기존 `sg-alb` 보안 그룹을 사용해 HTTP 80에서 Pod 8080으로 전달합니다. 프런트엔드 Ingress 템플릿은 인프라 설정과 함께 패키징하므로 기존 0.2.0 앱 태그에도 적용됩니다.
+GitHub Actions 실행 역할에는 [기본 정책](dev-aiops-githubActions-role.json)과 [ACM 정책](frontend-acm-policy.json)이 필요합니다. Terraform이 대상 그룹을 만들고 AWS Load Balancer Controller가 ALB와 Pod를 연결합니다. 기존 0.2.0 태그에도 현재 Ingress 템플릿을 적용합니다. ALB 보안 그룹은 처음부터 외부 TCP 443만 허용합니다. ALB에서 TLS를 종료하고 Pod에는 HTTP 8080으로 전달합니다.
 
-`start`가 외부 HTTP 응답을 확인하면 GitHub Actions 실행 요약에 현재 URL을 표시합니다. `stop`으로 ALB가 삭제되면 기존 DNS 주소는 만료됩니다. ALB 이름을 고정해도 재생성 시 DNS 주소는 바뀔 수 있습니다.
+1. 기본 설정에서는 최초 Ingress가 외부에서 접근할 수 없는 80 리스너로 ALB 주소를 확보합니다. 실행기가 DNS 이름을 확인한 뒤 OpenSSL로 해당 주소 전용 RSA 2048 인증서를 만들어 서울 리전 ACM에 가져옵니다. 개인 키는 임시 디렉터리에서만 사용하며 Terraform 상태에 저장하지 않습니다.
+2. 인증서 유효기간은 365일입니다. 같은 주소에서 30일 넘게 남은 인증서는 재사용하며, 만료가 가까워지면 다음 `start`에서 교체합니다. 상시 갱신 작업은 없습니다. Helm 업그레이드는 기존 Ingress의 인증서 연결을 유지합니다.
+3. `start`는 HTTPS 443 리스너만 남은 것을 확인하고 ACM에서 받은 공개 인증서로 HTTPS를 검증합니다. 브라우저에서 자체 서명 경고가 표시될 수 있습니다. 실행 로그에서 SHA-256 지문을 확인하고 GitHub Actions 요약에서 최신 접속 주소를 확인하세요.
+4. `stop`은 ALB 삭제 후 태그 네 개(`Project=aiops`, `Environment=dev`, `Name=dev-aiops-frontend-self-signed`, `ManagedBy=eks-lifecycle`)와 인증서 유형, 주체, DNS 이름이 일치하는 인증서만 정리합니다. 다른 곳에 연결된 인증서는 삭제하지 않습니다. 재생성 후에는 DNS 주소와 인증서가 바뀔 수 있습니다.
+
+직접 관리하는 공인 인증서로 전환하려면 GitHub dev 환경에 `FRONTEND_CERTIFICATE_ARN`과 `FRONTEND_HOST`를 함께 설정하고 도메인 DNS를 ALB에 연결합니다. 자체 서명 자동화에는 두 값을 비워 둡니다.
 
 ### 아티팩트 버킷
 

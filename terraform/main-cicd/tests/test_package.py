@@ -194,6 +194,7 @@ source "$0"
             (src / "releases.yaml").write_text("services: [frontend]\n")
             build.return_value = {"frontend": dict(repository="test.ecr/frontend", tag=VERSION, digest=DIGEST)}
             settings = dict(loadBalancerName="dev-aiops-seoul-alb-ext-frontend",
+                            certificateArn="arn:aws:acm:ap-northeast-2:123456789012:certificate/00000000-0000-0000-0000-000000000000",
                             targetGroupArn="arn:aws:elasticloadbalancing:ap-northeast-2:123456789012:targetgroup/dev-aiops-seoul-tg-frontend/1234567890abcdef",
                             securityGroups=["sg-12345678"])
             with patch.object(package, "CHARTS", src):
@@ -205,11 +206,19 @@ source "$0"
             annotations = docs["Ingress"]["metadata"]["annotations"]
             prefix = "alb.ingress.kubernetes.io/"
             self.assertEqual(annotations[prefix + "load-balancer-name"], settings["loadBalancerName"])
+            self.assertEqual(json.loads(annotations[prefix + "listen-ports"]), [{"HTTPS": 443}])
+            self.assertEqual(annotations[prefix + "certificate-arn"], settings["certificateArn"])
             action = json.loads(annotations[prefix + "actions.forward-frontend"])
             self.assertEqual(action["targetGroupARN"], settings["targetGroupArn"])
             binding = docs["TargetGroupBinding"]["spec"]
             self.assertEqual(binding["targetGroupARN"], action["targetGroupARN"])
             self.assertEqual(binding["serviceRef"], {"name": "frontend", "port": 80})
+            bootstrap = subprocess.check_output(["helm", "template", "test", str(chart),
+                                                 "--namespace", "application", "--set-string", "ingress.certificateArn="])
+            ingress = next(obj for obj in yaml.safe_load_all(bootstrap) if obj["kind"] == "Ingress")
+            annotations = ingress["metadata"]["annotations"]
+            self.assertNotIn(prefix + "certificate-arn", annotations)
+            self.assertEqual(json.loads(annotations[prefix + "listen-ports"]), [{"HTTP": 80}])
             build.assert_called_once_with({"frontend": self.projects["frontend"]}, VERSION, SHA)
             self.assertEqual((root / "bundle/releases.txt").read_text(), "frontend\n")
 

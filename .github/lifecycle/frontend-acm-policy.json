@@ -1,0 +1,41 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListRegionalCertificates",
+      "Effect": "Allow",
+      "Action": "acm:ListCertificates",
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-northeast-2"}}
+    },
+    {
+      "Sid": "ImportFrontendCertificate",
+      "Effect": "Allow",
+      "Action": ["acm:ImportCertificate", "acm:AddTagsToCertificate"],
+      "Resource": "arn:aws:acm:ap-northeast-2:181438959968:certificate/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "aiops",
+          "aws:RequestTag/Environment": "dev",
+          "aws:RequestTag/Name": "dev-aiops-frontend-self-signed",
+          "aws:RequestTag/ManagedBy": "eks-lifecycle"
+        },
+        "ForAllValues:StringEquals": {"aws:TagKeys": ["Project", "Environment", "Name", "ManagedBy"]}
+      }
+    },
+    {
+      "Sid": "ManageFrontendCertificate",
+      "Effect": "Allow",
+      "Action": ["acm:DescribeCertificate", "acm:GetCertificate", "acm:DeleteCertificate"],
+      "Resource": "arn:aws:acm:ap-northeast-2:181438959968:certificate/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "aiops",
+          "aws:ResourceTag/Environment": "dev",
+          "aws:ResourceTag/Name": "dev-aiops-frontend-self-signed",
+          "aws:ResourceTag/ManagedBy": "eks-lifecycle"
+        }
+      }
+    }
+  ]
+}
