@@ -100,6 +100,22 @@ class PreparationTests(unittest.TestCase):
                 cicd_vars = json.loads((work / "main-cicd/terraform.tfvars.json").read_text())
                 self.assertEqual(cicd_vars["artifact_bucket_name"], "k8s-aiops-artifacts")
 
+    @patch.object(run, "aws")
+    def test_security_group_rule_audit(self, aws):
+        arn = "arn:aws:ec2:ap-northeast-2:123456789012:security-group-rule/sgr-123"
+        aws.side_effect = [
+            {"ResourceTagMappingList": [{"ResourceARN": arn}]},
+            {"SecurityGroupRules": []},
+            {"SecurityGroupRules": [{"SecurityGroupRuleId": "sgr-123"}]},
+            subprocess.CalledProcessError(254, "aws"),
+        ]
+        run.audit("test")
+        aws.assert_called_with("ec2", "describe-security-group-rules", "--filters",
+                               "Name=security-group-rule-id,Values=sgr-123")
+        self.assertTrue(run.still_present(arn))
+        with self.assertRaises(subprocess.CalledProcessError):
+            run.still_present(arn)
+
     @patch.object(run.time, "sleep")
     @patch.object(run, "aws", return_value={"ResourceTagMappingList": [{"ResourceARN": "arn:test"}]})
     def test_tagged_leftovers_fail_stop(self, aws, sleep):
