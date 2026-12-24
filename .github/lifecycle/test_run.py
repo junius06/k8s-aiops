@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -13,6 +14,53 @@ import prepare
 
 
 class PreparationTests(unittest.TestCase):
+    def test_release_dockerfile_mirror(self):
+        spec = prepare.read(Path("terraform/main-cicd/codebuild/buildspec/docker-build.yaml"))
+        script, = spec["phases"]["build"]["commands"]
+        stub = """
+        docker() {
+          case "$1" in
+            build) test "$2" = --file && cat "$3" ;;
+            image) echo arm64 ;;
+            *) exit 1 ;;
+          esac
+        }
+        CODEBUILD_SRC_DIR=$PWD
+        """
+        for service in ("loadgenerator", "shoppingassistantservice"):
+            source = Path("src") / service
+            original = (source / "Dockerfile").read_text()
+            expected = original
+            if service == "loadgenerator":
+                expected = original.replace("FROM python:", "FROM public.ecr.aws/docker/library/python:")
+                self.assertNotEqual(original, expected)
+            env = dict(os.environ, SOURCE_DIR=source.as_posix(), SERVICE_NAME=service,
+                       TARGET_ARCH="arm64", CODEBUILD_BUILD_NUMBER="1",
+                       RELEASE_VERSION="", ECR_REPOSITORY_URI="")
+            result = subprocess.run(["bash", "-c", stub + script], env=env,
+                                    text=True, stdout=subprocess.PIPE, check=True)
+            self.assertEqual(result.stdout, expected)
+            self.assertEqual((source / "Dockerfile").read_text(), original)
+
+    @patch("builtins.print")
+    @patch.object(run, "aws")
+    def test_failed_service_diagnostics(self, aws, output):
+        job = "dev-aiops-loadgenerator:00000000-1111-2222-3333-444444444444"
+        aws.side_effect = [
+            {"actionExecutionDetails": [{"status": "Succeeded"}, {
+                "stageName": "Build", "actionName": "Build", "status": "Failed",
+                "output": {"executionResult": {"externalExecutionId": "package:123"}}}]},
+            {"builds": [{"logs": {"groupName": "group", "streamName": "stream"}}]},
+            {"events": [{"message": f"private log: Failed or unexpected revision: {job}"}]},
+            {"builds": [{"id": job, "buildStatus": "FAILED", "logs": {"deepLink": "service-url"},
+                         "phases": [{"phaseType": "BUILD", "phaseStatus": "FAILED"}]}]},
+        ]
+        run.report_pipeline_failure("pipeline", "execution")
+        self.assertIn("pipelineExecutionId=execution", aws.call_args_list[0].args)
+        self.assertEqual(aws.call_args.args, ("codebuild", "batch-get-builds", "--ids", job))
+        output.assert_called_with(f"Service build: {job} FAILED ['BUILD'] service-url", flush=True)
+        self.assertNotIn("private log", str(output.call_args_list))
+
     def test_existing_root_names_and_state_keys(self):
         settings = Path("terraform/main-infra/dev.auto.tfvars").read_text()
         account = next(line.split('"')[1] for line in settings.splitlines() if line.startswith("account_id"))

@@ -65,6 +65,38 @@ def ready(cluster, addons):
     run("kubectl", "rollout", "status", "-n", "kube-system", "deployment/coredns", "--timeout=10m")
 
 
+def report_pipeline_failure(pipeline, execution):
+    actions = aws("codepipeline", "list-action-executions", "--pipeline-name", pipeline,
+                  "--filter", f"pipelineExecutionId={execution}")
+    for action in actions["actionExecutionDetails"]:
+        if action["status"] != "Failed":
+            continue
+        result = action.get("output", {}).get("executionResult", {})
+        job = result.get("externalExecutionId", "")
+        print(f"Failed: {action['stageName']}/{action['actionName']} {job} "
+              f"{result.get('errorDetails', {}).get('code', '')}", flush=True)
+        if action["actionName"] != "Build" or not job:
+            continue
+        for build in aws("codebuild", "batch-get-builds", "--ids", job)["builds"]:
+            logs = build.get("logs", {})
+            print(f"Package logs: {logs.get('deepLink', '')}", flush=True)
+            if not logs.get("groupName") or not logs.get("streamName"):
+                continue
+            # Only expose child build IDs, never raw CloudWatch log contents.
+            events = aws("logs", "filter-log-events", "--log-group-name", logs["groupName"],
+                         "--log-stream-names", logs["streamName"],
+                         "--filter-pattern", '"Failed or unexpected revision"')
+            ids = sorted(set(re.findall(
+                r"Failed or unexpected revision: ([\w.-]+:[0-9a-f-]{36})",
+                "\n".join(event["message"] for event in events["events"]))))
+            if ids:
+                for child in aws("codebuild", "batch-get-builds", "--ids", *ids)["builds"]:
+                    phases = [p["phaseType"] for p in child.get("phases", [])
+                              if p.get("phaseStatus") in ("FAILED", "FAULT", "TIMED_OUT")]
+                    print(f"Service build: {child['id']} {child['buildStatus']} {phases} "
+                          f"{child.get('logs', {}).get('deepLink', '')}", flush=True)
+
+
 def release(pipeline):
     tags = run("git", "tag", "--merged", "HEAD", "--sort=-version:refname", capture=True)
     version = next((v for v in tags.splitlines() if re.fullmatch(
@@ -86,6 +118,10 @@ def release(pipeline):
         if status == "Succeeded":
             return
         if status not in ("InProgress", "Stopping", "Queued"):
+            try:
+                report_pipeline_failure(pipeline, execution)
+            except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+                print(f"Pipeline diagnostics unavailable: {type(error).__name__}", flush=True)
             raise RuntimeError(f"Pipeline {execution}: {status}")
         time.sleep(20)
     raise TimeoutError(execution)
