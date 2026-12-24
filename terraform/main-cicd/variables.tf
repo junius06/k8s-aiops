@@ -68,6 +68,15 @@ variable "repository" {
   }
 }
 
+variable "reuse_artifact_bucket" {
+  type    = bool
+  default = false
+  validation {
+    condition     = !var.reuse_artifact_bucket || var.artifact_bucket_name != null
+    error_message = "Reusing an artifact bucket requires its name."
+  }
+}
+
 variable "artifact_bucket_name" {
   type    = string
   default = null

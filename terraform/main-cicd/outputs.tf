@@ -2,7 +2,7 @@ output "pipeline_name" {
   value = { for key, item in module.codepipeline : key => item.name }
 }
 output "artifact_bucket_name" {
-  value = try(module.artifact_store[0].name, null)
+  value = local.artifact_store.name
 }
 output "codebuild_project_name" {
   value = { for key, item in module.codebuild : key => item.name }

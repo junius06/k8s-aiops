@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 BUCKET = "k8s-aiops-terraform"
+ARTIFACT_BUCKET = "k8s-aiops-artifacts"
 REGION = "ap-northeast-2"
 
 
@@ -51,7 +52,7 @@ def prepare(work, operation):
         (root / "backend_override.tf.json").write_text(json.dumps({
             "terraform": {"backend": {"s3": backend}}}))
         (root / "terraform.tfvars.json").write_text(json.dumps(settings))
-    cicd_settings = {**settings, "artifact_bucket_name": "k8s-aiops-artifacts"}
+    cicd_settings = {**settings, "artifact_bucket_name": ARTIFACT_BUCKET}
     (cicd / "terraform.tfvars.json").write_text(json.dumps(cicd_settings))
 
     eks_file = infra / "eks/eks-svc-cluster-01.yaml"

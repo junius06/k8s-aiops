@@ -96,8 +96,10 @@
       "Effect": "Allow",
       "Action": [
         "codeconnections:GetConnection",
+        "codeconnections:ListTagsForResource",
         "codeconnections:PassConnection",
         "codestar-connections:GetConnection",
+        "codestar-connections:ListTagsForResource",
         "codestar-connections:PassConnection"
       ],
       "Resource": [

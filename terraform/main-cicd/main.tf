@@ -28,8 +28,8 @@ module "codebuild" {
     arn = aws_ecr_repository.build[each.key].arn
     url = aws_ecr_repository.build[each.key].repository_url
   } : null
-  artifact_bucket_arn  = try(module.artifact_store[0].arn, null)
-  artifact_bucket_name = try(module.artifact_store[0].name, null)
+  artifact_bucket_arn  = local.artifact_store.arn
+  artifact_bucket_name = local.artifact_store.name
 }
 
 ################
@@ -59,7 +59,7 @@ module "eks_release" {
   config         = local.release
   role           = data.aws_iam_role.cicd["codedeploy"]
   region         = var.region
-  bucket_arn     = try(module.artifact_store[0].arn, null)
+  bucket_arn     = local.artifact_store.arn
 }
 
 # 실행기의 일반 편집 권한은 EKS Access Policy에서 서비스 네임스페이스로 제한한다.
@@ -109,8 +109,15 @@ moved {
   to   = module.codepipeline["pipeline"]
 }
 
+locals {
+  artifact_store = {
+    name = var.reuse_artifact_bucket ? var.artifact_bucket_name : try(module.artifact_store[0].name, null)
+    arn  = var.reuse_artifact_bucket ? "arn:aws:s3:::${var.artifact_bucket_name}" : try(module.artifact_store[0].arn, null)
+  }
+}
+
 module "artifact_store" {
-  count       = length(local.codepipelines) > 0 || local.release.enabled || var.repository != null || anytrue([for p in local.projects : try(p.artifacts.type == "S3" && p.artifacts.location == null, false)]) ? 1 : 0
+  count       = var.reuse_artifact_bucket ? 0 : length(local.codepipelines) > 0 || local.release.enabled || var.repository != null || anytrue([for p in local.projects : try(p.artifacts.type == "S3" && p.artifacts.location == null, false)]) ? 1 : 0
   source      = "../modules/artifact-store"
   bucket_name = var.artifact_bucket_name
 }
@@ -122,7 +129,7 @@ module "codepipeline" {
   execution_mode       = each.value.execution_mode
   source               = "../modules/terraform-aws-global-codepipeline"
   name                 = each.value.project_name
-  artifact_bucket_name = module.artifact_store[0].name
+  artifact_bucket_name = local.artifact_store.name
   connection_arn       = local.pipeline_sources[each.key].connection
   repository_id        = local.pipeline_sources[each.key].repository
   branch_name          = local.pipeline_sources[each.key].branch
@@ -192,8 +199,8 @@ module "release_trigger" {
 module "package" {
   for_each             = local.codepipelines
   source               = "../modules/terraform-aws-global-codebuild"
-  artifact_bucket_name = module.artifact_store[0].name
-  artifact_bucket_arn  = module.artifact_store[0].arn
+  artifact_bucket_name = local.artifact_store.name
+  artifact_bucket_arn  = local.artifact_store.arn
   release_permissions = {
     projects     = [for k, spec in local.release_projects : module.codebuild[k].arn]
     repositories = [for k, spec in local.release_projects : aws_ecr_repository.build[k].arn]

@@ -60,14 +60,38 @@ class LifecycleTests(unittest.TestCase):
             self.infra, [{}], self.apps, [], [], [], [], [], [],
         ]))
 
-    def test_start(self):
+    @patch.object(run.subprocess, "run")
+    def test_artifact_bucket_ownership(self, command):
+        self.managed.side_effect = [[{"type": "aws_s3_bucket", "instances": [
+            {"attributes": {"bucket": prepare.ARTIFACT_BUCKET}}]}], [], [], [], []]
+        self.assertFalse(run.reuse_artifacts("123"))
+        command.assert_not_called()
+        result = command.return_value
+        result.returncode = 0
+        result.stdout = json.dumps({"LocationConstraint": prepare.REGION})
+        self.assertTrue(run.reuse_artifacts("123"))
+        self.assertIn("--expected-bucket-owner", command.call_args.args[0])
+        result.stdout = '{"LocationConstraint":"us-west-2"}'
+        with self.assertRaises(RuntimeError):
+            run.reuse_artifacts("123")
+        result.returncode = 254
+        result.stderr = "An error occurred (NoSuchBucket)"
+        self.assertFalse(run.reuse_artifacts("123"))
+        result.stderr = "An error occurred (AccessDenied)"
+        with self.assertRaises(RuntimeError):
+            run.reuse_artifacts("123")
+
+    @patch.object(run, "reuse_artifacts", return_value=True)
+    def test_start(self, reuse):
         self.outputs.side_effect = [{"eks_cluster_endpoints": {"test": "endpoint"}},
                                     {"eks_deployment": {"cluster": "test", "enabled": True},
                                      "pipeline_name": {"pipeline": "active"}}]
         with patch.object(run, "ready"), patch.object(run, "release") as release, patch.object(
                 run, "releases", return_value={("application", "app-frontend"): "deployed"}), patch.object(
                 run, "run", return_value="example.ap-northeast-2.elb.amazonaws.com") as command:
-            run.start({"addons": [], "prefix": "app", "services": ["frontend"]})
+            run.start({"account": "123", "addons": [], "prefix": "app", "services": ["frontend"]})
+            reuse.assert_called_once_with("123")
+            self.assertIn("-var=reuse_artifact_bucket=true", self.tf.call_args.args)
             release.assert_called_once_with("active")
             self.assertEqual(command.call_args.args[-1], "http://example.ap-northeast-2.elb.amazonaws.com/")
         self.assertEqual([c.args[:3] for c in self.tf.call_args_list],

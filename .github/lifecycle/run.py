@@ -6,7 +6,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from prepare import BUCKET, REGION
+from prepare import ARTIFACT_BUCKET, BUCKET, REGION
 
 WORK = Path(os.environ["WORK"])
 INFRA, ADDONS, CICD = ROOTS = tuple(WORK / name for name in ("main-infra", "main-addons", "main-cicd"))
@@ -98,6 +98,23 @@ def releases(config):
             if item["name"].startswith(config["prefix"] + "-")}
 
 
+def reuse_artifacts(account):
+    # Never change ownership of a bucket already managed by this state.
+    if attributes(managed(CICD), "aws_s3_bucket"):
+        return False
+    result = subprocess.run(
+        ["aws", "s3api", "get-bucket-location", "--bucket", ARTIFACT_BUCKET,
+         "--expected-bucket-owner", account, "--output", "json"],
+        capture_output=True, text=True)
+    if result.returncode and "(NoSuchBucket)" in result.stderr:
+        return False
+    if result.returncode:
+        raise RuntimeError(result.stderr)
+    if json.loads(result.stdout)["LocationConstraint"] != REGION:
+        raise RuntimeError("Artifact bucket is outside the deployment region")
+    return True
+
+
 def start(config):
     tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
@@ -112,7 +129,11 @@ def start(config):
         raise
     run("kubectl", "-n", "aws-load-balancer", "rollout", "status",
         "deployment/aws-load-balancer-controller", "--timeout=10m")
-    tf(CICD, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
+    flags = []
+    if reuse_artifacts(config["account"]):
+        print(f"Using existing {ARTIFACT_BUCKET} outside Terraform management", flush=True)
+        flags.append("-var=reuse_artifact_bucket=true")
+    tf(CICD, "apply", "-auto-approve", *flags, f"-lock-timeout={LOCK_TIMEOUT}")
     info = outputs(CICD)
     if info["eks_deployment"] != {"cluster": cluster, "enabled": True}:
         raise RuntimeError("Missing EKS deploy stage")
