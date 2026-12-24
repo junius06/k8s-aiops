@@ -14,7 +14,7 @@ import package
 
 SHA = "a" * 40
 DIGEST = "sha256:" + "b" * 64
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 
 
 class ReleaseTest(unittest.TestCase):
@@ -196,6 +196,10 @@ source "$0"
                 package.package(self.projects, VERSION, SHA, SHA, root / "bundle")
             build.assert_called_once_with({"frontend": self.projects["frontend"]}, VERSION, SHA)
             self.assertEqual((root / "bundle/releases.txt").read_text(), "frontend\n")
+
+    def test_legacy_sources_rejected_before_build(self):
+        with self.assertRaises(ValueError):
+            package.package(self.projects, "0.1.0", SHA, SHA, Path("."))
 
     @patch("time.sleep")
     def test_failed_or_conflicting_release(self, _):

@@ -100,14 +100,12 @@ def report_pipeline_failure(pipeline, execution):
 def release(pipeline):
     tags = run("git", "tag", "--merged", "HEAD", "--sort=-version:refname", capture=True)
     version = next((v for v in tags.splitlines() if re.fullmatch(
-        r"(0\.[1-9][0-9]*|[1-9][0-9]*\.(0|[1-9][0-9]*))\.(0|[1-9][0-9]*)", v)), None)
+        r"(0\.(?:[2-9]|[1-9][0-9]+)|[1-9][0-9]*\.(0|[1-9][0-9]*))\.(0|[1-9][0-9]*)", v)), None)
     if not version:
-        raise RuntimeError("No release tag >= 0.1.0 reachable from main")
+        raise RuntimeError("No release tag >= 0.2.0 reachable from main")
     commit = run("git", "rev-parse", f"refs/tags/{version}^{{commit}}", capture=True)
-    # The legacy 0.1.0 commit predates Helm. Use the workflow revision for its charts.
-    chart = os.environ["GITHUB_SHA"] if version == "0.1.0" else commit
     execution = aws("codepipeline", "start-pipeline-execution", "--name", pipeline,
-                    "--source-revisions", f"actionName=Source,revisionType=COMMIT_ID,revisionValue={chart}",
+                    "--source-revisions", f"actionName=Source,revisionType=COMMIT_ID,revisionValue={commit}",
                     "--variables", f"name=ReleaseVersion,value={version}",
                     f"name=ReleaseCommit,value={commit}")["pipelineExecutionId"]
     print(f"{pipeline} {version} {commit} execution={execution}", flush=True)

@@ -158,7 +158,7 @@ locals {
     }
   }
   # 서비스별 경로 필터와 분리된 릴리스 전용 웹훅에서 사용한다.
-  release_tag_pattern = "^refs/tags/(0\\.[1-9][0-9]*|[1-9][0-9]*\\.(0|[1-9][0-9]*))\\.(0|[1-9][0-9]*)$"
+  release_tag_pattern = "^refs/tags/(0\\.([2-9]|[1-9][0-9]+)|[1-9][0-9]*\\.(0|[1-9][0-9]*))\\.(0|[1-9][0-9]*)$"
   hooks = {
     for k, p in local.codebuilds : k => merge(p.webhook, {
       approval_role = try([for role, on in p.webhook.approval_role : role if on], p.webhook.approval_role, [])

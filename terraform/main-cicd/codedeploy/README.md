@@ -8,7 +8,7 @@
 
 1. [태그 웹훅](../codebuild/buildspec/release-trigger.yaml)이 정식 Git 태그와 커밋 SHA로 파이프라인을 한 번 시작합니다. GitHub에서 태그 생성·변경 권한을 릴리스 담당자로 제한하세요.
 2. [패키징 프로젝트](../codepipeline/package.py)가 배포 목록에서 ECR 서비스를 찾아 같은 SHA로 빌드를 요청합니다. 외부 이미지와 목록에 없는 서비스는 제외합니다. 성공한 `버전-SHA` 이미지는 재시도 시 재사용합니다.
-3. 모든 이미지가 준비되면 ECR에 `0.1.1` 같은 버전 태그를 추가하고, **배포 패키지 안의** `charts/<서비스명>/values.yaml`에 서비스별 repository, tag, digest를 기록합니다. 컨테이너는 `저장소:버전@sha256:…`으로 고정됩니다. Git 원본에는 자동 커밋하지 않습니다.
+3. 모든 이미지가 준비되면 ECR에 `0.2.1` 같은 버전 태그를 추가하고, **배포 패키지 안의** `charts/<서비스명>/values.yaml`에 서비스별 repository, tag, digest를 기록합니다. 컨테이너는 `저장소:버전@sha256:…`으로 고정됩니다. Git 원본에는 자동 커밋하지 않습니다.
 4. CodePipeline이 차트, AppSpec, deploy.sh, target.txt를 S3에 보관합니다. 실행기를 켜면 CodeDeploy가 모든 차트를 먼저 검증하고 서비스마다 `helm upgrade --install --namespace application --create-namespace --wait --atomic`을 실행합니다. `--atomic`은 해당 릴리스 단위로 동작하므로 앞서 성공한 서비스는 별도로 확인하세요. 배포 실패 시 이전 성공 리비전과 이미지를 보존해야 롤백할 수 있습니다.
 
 ## 최초 설정
@@ -30,11 +30,11 @@
 저장소 루트에서 검토한 커밋에 새 태그를 붙입니다. 이미 공개한 태그는 재사용하지 마세요.
 
 ```bash
-git tag -a 0.1.1 -m "Release 0.1.1"
-git push origin refs/tags/0.1.1
+git tag -a 0.2.1 -m "Release 0.2.1"
+git push origin refs/tags/0.2.1
 ```
 
-**기존 0.1.0만 예외**입니다. 이 태그는 차트보다 먼저 생성됐으므로 첫 전체 적용은 [pipeline.yaml](../codepipeline/pipeline.yaml)에 고정한 0.1.0의 앱 커밋과 main 브랜치의 차트·훅을 사용합니다. 원격 태그를 다시 푸시할 필요가 없습니다.
+최초 배포는 [pipeline.yaml](../codepipeline/pipeline.yaml)에 고정한 AWS 릴리스 커밋을 사용합니다. 앱 이미지와 차트의 커밋이 다르면 패키징을 중단합니다.
 
 이후 버전은 앱과 차트의 커밋이 다르면 패키징이 중단됩니다. 배포 확인에는 대상 클러스터의 올바른 kubectl 컨텍스트와 네임스페이스를 사용하세요.
 

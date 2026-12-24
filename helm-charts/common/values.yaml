@@ -1,5 +1,4 @@
 commonEnv:
-  DISABLE_PROFILER: "1" # 0.1.0 이미지의 Google Cloud Profiler 비활성화
   ENABLE_TRACING: '0'
   DISABLE_TRACING: '1'
   DISABLE_STATS: '1'

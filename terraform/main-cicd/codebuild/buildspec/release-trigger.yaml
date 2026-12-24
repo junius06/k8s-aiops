@@ -6,7 +6,7 @@ phases:
         set -eu
         version="${CODEBUILD_WEBHOOK_HEAD_REF#refs/tags/}"
         commit="$CODEBUILD_RESOLVED_SOURCE_VERSION"
-        printf '%s\n' "$version" | grep -Eq '^(0[.][1-9][0-9]*|[1-9][0-9]*[.](0|[1-9][0-9]*))[.](0|[1-9][0-9]*)$'
+        printf '%s\n' "$version" | grep -Eq '^(0[.]([2-9]|[1-9][0-9]+)|[1-9][0-9]*[.](0|[1-9][0-9]*))[.](0|[1-9][0-9]*)$'
         printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{40}$'
         token=$(printf '%s' "$PIPELINE_NAME:$version:$commit" | sha256sum | cut -d' ' -f1)
         aws codepipeline start-pipeline-execution --name "$PIPELINE_NAME" \

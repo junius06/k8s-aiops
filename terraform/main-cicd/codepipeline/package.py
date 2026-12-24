@@ -9,7 +9,7 @@ import time
 
 import yaml
 
-VERSION = r"(0[.][1-9][0-9]*|[1-9][0-9]*[.](0|[1-9][0-9]*))[.](0|[1-9][0-9]*)"
+VERSION = r"(0[.]([2-9]|[1-9][0-9]+)|[1-9][0-9]*[.](0|[1-9][0-9]*))[.](0|[1-9][0-9]*)"
 CHARTS = Path("helm-charts")
 HOOKS = Path("terraform/main-cicd/codedeploy")
 
@@ -84,7 +84,7 @@ def build(projects, version, sha):
 def package(projects, version, sha, chart_commit, bundle):
     if not re.fullmatch(VERSION, version) or not all(re.fullmatch("[0-9a-f]{40}", v) for v in (sha, chart_commit)):
         raise ValueError("Invalid release version or Git commit")
-    if sha != chart_commit and version != "0.1.0":
+    if sha != chart_commit:
         raise ValueError("Use the same revision for chart and application")
     services = yaml.safe_load((CHARTS / "releases.yaml").read_text())["services"]
     if not services or len(services) != len(set(services)):

@@ -14,6 +14,22 @@ import prepare
 
 
 class PreparationTests(unittest.TestCase):
+    @patch.object(run, "run", return_value="0.1.0")
+    def test_legacy_release_cannot_deploy(self, command):
+        with self.assertRaisesRegex(RuntimeError, "0.2.0"):
+            run.release("pipeline")
+        command.assert_called_once()
+
+    @patch.object(run, "aws")
+    @patch.object(run, "run", side_effect=["0.2.0\n0.1.0", "a" * 40])
+    def test_aws_release_uses_one_revision(self, command, aws):
+        aws.side_effect = [{"pipelineExecutionId": "id"}, {"pipelineExecution": {"status": "Succeeded"}}]
+        run.release("pipeline")
+        args = aws.call_args_list[0].args
+        self.assertIn("actionName=Source,revisionType=COMMIT_ID,revisionValue=" + "a" * 40, args)
+        self.assertIn("name=ReleaseCommit,value=" + "a" * 40, args)
+        self.assertIn("name=ReleaseVersion,value=0.2.0", args)
+
     def test_release_dockerfile_mirror(self):
         spec = prepare.read(Path("terraform/main-cicd/codebuild/buildspec/docker-build.yaml"))
         script, = spec["phases"]["build"]["commands"]

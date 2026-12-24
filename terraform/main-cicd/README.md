@@ -14,7 +14,7 @@ GitHub Actions의 `start`는 각 단계가 성공하면 다음 단계로 진행�
 
 기존 main-cicd state가 관리하던 개별 역할은 전환 시 삭제 대상으로 표시될 수 있습니다. 적용 전에 plan에서 다른 사용처가 없는지 확인하세요. 선택적 Pod Identity를 켜면 해당 서비스의 기존 `{project}-{env}-{region_name}-{service}-pod` 역할과 Pod Identity 신뢰 정책이 필요합니다.
 
-[Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드하고 Git 태그로 릴리스합니다. **첫 전체 `terraform apply`가 0.1.0 릴리스를 한 번 시작합니다.** [CodeDeploy 설정](codedeploy/values.yaml)의 기본값 `enabled: auto`는 적용 시 대상 EKS를 조회합니다. 클러스터가 있으면 승인 없이 배포하고, 없으면 S3 패키징까지 진행합니다.
+[Online Boutique](../../src/README.md)의 ARM64 이미지를 CodeBuild로 빌드하고 Git 태그로 릴리스합니다. **첫 전체 `terraform apply`가 0.2.0 릴리스를 한 번 시작합니다.** [CodeDeploy 설정](codedeploy/values.yaml)의 기본값 `enabled: auto`는 적용 시 대상 EKS를 조회합니다. 클러스터가 있으면 승인 없이 배포하고, 없으면 S3 패키징까지 진행합니다.
 
 모든 서비스가 `application` 네임스페이스를 공유합니다. 기존 환경은 [네임스페이스 전환 절차](codedeploy/README.md#application-네임스페이스로-전환)에 따라 Terraform 권한 변경을 먼저 적용하고 새 Git 태그로 배포하세요.
 
@@ -22,7 +22,7 @@ GitHub Actions의 `start`는 각 단계가 성공하면 다음 단계로 진행�
 
 | 시작 조건 | 실행 범위 | 결과 |
 | --- | --- | --- |
-| 첫 전체 `terraform apply` | 인프라 구성 후 `initial_release`로 파이프라인 실행 | 0.1.0 빌드 → ECR → Helm 패키징 → EKS 연결 시 배포 |
+| 첫 전체 `terraform apply` | 인프라 구성 후 `initial_release`로 파이프라인 실행 | 0.2.0 빌드 → ECR → Helm 패키징 → EKS 연결 시 배포 |
 | GitHub `main` 푸시 | 웹훅의 서비스 경로 필터와 일치하는 프로젝트만 빌드 | 변경된 서비스의 이미지를 ECR에 저장 |
 | 정식 Git 태그 푸시 | [배포 목록](../../helm-charts/releases.yaml)에 지정한 서비스로 CodePipeline 실행 | S3 패키지 생성 후 배포 활성화 시 EKS 갱신 |
 
@@ -36,7 +36,7 @@ flowchart TD
 
     subgraph Release["Git 태그 릴리스"]
         tag["정식 Git 태그 푸시"] --> trigger["태그 전용 CodeBuild"]
-        first["최초 전체 terraform apply · 0.1.0"] --> source
+        first["최초 전체 terraform apply · 0.2.0"] --> source
         trigger --> source["CodePipeline Source"]
         source --> package["패키징 CodeBuild · releases.yaml 확인"]
         package -->|동일 커밋 SHA| services["대상 서비스별 CodeBuild"]
@@ -65,9 +65,9 @@ flowchart TD
 
 ### Git 태그부터 EKS 배포까지
 
-1. **릴리스 시작** — [태그 전용 CodeBuild](codebuild/buildspec/release-trigger.yaml)가 `0.1.0` 이상의 정식 버전과 커밋 SHA를 전달합니다. [CodePipeline](codepipeline/pipeline.yaml)은 `QUEUED` 모드로 실행하며 해당 커밋에서 소스와 차트를 가져옵니다.
+1. **릴리스 시작** — [태그 전용 CodeBuild](codebuild/buildspec/release-trigger.yaml)가 `0.2.0` 이상의 정식 버전과 커밋 SHA를 전달합니다. [CodePipeline](codepipeline/pipeline.yaml)은 `QUEUED` 모드로 실행하며 해당 커밋에서 소스와 차트를 가져옵니다.
 2. **이미지 빌드** — [패키징 스크립트](codepipeline/package.py)가 배포 목록의 ECR 서비스만 같은 SHA로 빌드합니다. 기본 대상은 앱 12개와 외부 Redis입니다. Redis는 빌드를 생략하고, 재시도 시 이미 존재하는 `버전-SHA` 이미지는 재사용합니다.
-3. **버전 확정과 패키징** — 모든 대상 이미지가 준비되면 ECR에 `0.1.1` 같은 버전 태그를 추가합니다. 배포용 `charts/<서비스명>/values.yaml`에 이미지 주소, 태그, digest를 기록하고 차트, AppSpec, 배포 스크립트, 대상 정보와 배포 순서를 S3에 저장합니다. Git 원본에는 자동 커밋하지 않습니다.
+3. **버전 확정과 패키징** — 모든 대상 이미지가 준비되면 ECR에 `0.2.1` 같은 버전 태그를 추가합니다. 배포용 `charts/<서비스명>/values.yaml`에 이미지 주소, 태그, digest를 기록하고 차트, AppSpec, 배포 스크립트, 대상 정보와 배포 순서를 S3에 저장합니다. Git 원본에는 자동 커밋하지 않습니다.
 4. **배포** — 실행기가 활성화되면 CodeDeploy가 전용 EC2에서 [AppSpec](codedeploy/appspec.yml)을 통해 [deploy.sh](codedeploy/deploy.sh)를 실행합니다. 전체 차트를 먼저 검증한 뒤 배포 목록 순서대로 각 서비스에 `helm upgrade --install`을 실행합니다.
 
 빌드 실패나 이미지 버전 충돌이 발생하면 패키징이 중단됩니다. 배포 중 Helm의 `--atomic`은 개별 릴리스에 적용되므로 앞서 성공한 서비스의 상태도 확인하세요. 목록에서 제외한 기존 릴리스는 자동 삭제되지 않습니다.
@@ -125,11 +125,11 @@ terraform apply -target='module.codebuild["frontend"]'
 
 1. [frontend.yaml](codebuild/frontend.yaml)을 `codebuild/<서비스명>.yaml`로 복사하고 프로젝트명, 역할명, 태그, 상태 보고 이름, 웹훅 경로, `SERVICE_NAME`, `SOURCE_DIR`을 수정합니다. [values.yaml](codebuild/values.yaml)은 참고용입니다.
 2. [서비스별 Helm 차트](../../helm-charts/README.md)를 추가하고 [releases.yaml](../../helm-charts/releases.yaml)에 배포 순서를 지정합니다. Terraform 변경을 적용하고 소스, 차트와 배포 훅을 같은 저장소에 커밋합니다.
-3. [EKS 사전 준비와 기존 0.1.0 실행 방법](codedeploy/README.md)을 확인합니다. 새 릴리스는 검토한 커밋에 아직 사용하지 않은 태그를 붙여 시작합니다.
+3. [EKS 사전 준비와 기존 0.2.0 실행 방법](codedeploy/README.md)을 확인합니다. 새 릴리스는 검토한 커밋에 아직 사용하지 않은 태그를 붙여 시작합니다.
 
 ```bash
-git tag -a 0.1.1 -m "Release 0.1.1"
-git push origin refs/tags/0.1.1
+git tag -a 0.2.1 -m "Release 0.2.1"
+git push origin refs/tags/0.2.1
 ```
 
 ## 삭제 전 확인

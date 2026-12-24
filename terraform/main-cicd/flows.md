@@ -18,7 +18,7 @@
 ```mermaid
 flowchart LR
     dev["👩‍💻 개발자"] -->|"git push / git tag"| gh["GitHub<br/>junius06/k8s-aiops"]
-    tf["terraform apply<br/>(main-cicd)"] -->|"최초 0.1.0 릴리스 시작"| cicd
+    tf["terraform apply<br/>(main-cicd)"] -->|"최초 0.2.0 릴리스 시작"| cicd
 
     subgraph AWS["AWS · ap-northeast-2"]
         cicd["CI/CD<br/>CodePipeline · CodeBuild<br/>CodeDeploy"]
@@ -202,13 +202,13 @@ sequenceDiagram
 
 ## 4. 배포 흐름 (terraform apply → EKS)
 
-`terraform apply`는 CI/CD 리소스를 만들고 **최초 0.1.0 릴리스 파이프라인을 시작만 한 뒤 종료**합니다. 이미지 빌드, 패키징, 배포는 apply 종료 후 AWS에서 비동기로 진행되며 진행 상황은 CodePipeline 콘솔에서 확인합니다.
+`terraform apply`는 CI/CD 리소스를 만들고 **최초 0.2.0 릴리스 파이프라인을 시작만 한 뒤 종료**합니다. 이미지 빌드, 패키징, 배포는 apply 종료 후 AWS에서 비동기로 진행되며 진행 상황은 CodePipeline 콘솔에서 확인합니다.
 
 ```mermaid
 flowchart TD
     subgraph trig["릴리스 시작 방법"]
-        t1["① terraform apply<br/>initial_release · 0.1.0 (최초 1회)"]
-        t2["② Git 태그 push<br/>예: 0.1.1"]
+        t1["① terraform apply<br/>initial_release · 0.2.0 (최초 1회)"]
+        t2["② Git 태그 push<br/>예: 0.2.1"]
         t3["③ main 브랜치 push<br/>src/&lt;서비스&gt;/ 변경"]
     end
 
@@ -244,7 +244,7 @@ flowchart TD
 
 | 시작 방법 | 빌드 대상 | 배포 여부 |
 | --- | --- | --- |
-| ① 최초 `terraform apply` | releases.yaml의 ECR 서비스 10개 (0.1.0 커밋) | EKS가 있으면 배포 |
+| ① 최초 `terraform apply` | releases.yaml의 ECR 서비스 12개 (0.2.0 커밋) | EKS가 있으면 배포 |
 | ② 정식 Git 태그 push | releases.yaml의 ECR 서비스 (태그 커밋) | EKS가 있으면 배포 |
 | ③ `main` push | 변경된 경로의 서비스만 | **배포 안 함** (ECR 저장만) |
 

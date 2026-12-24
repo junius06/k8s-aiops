@@ -33,7 +33,7 @@ run "cicd" {
     error_message = "서비스별 초기 빌드 또는 main 브랜치 경로 필터를 확인하세요."
   }
   assert {
-    condition     = alltrue([for v in ["0.1.0", "0.1.1", "1.0.0"] : can(regex(local.release_tag_pattern, "refs/tags/${v}"))]) && alltrue([for v in ["0.0.9", "v0.1.0", "0.1.0-rc.1", "01.1.0"] : !can(regex(local.release_tag_pattern, "refs/tags/${v}"))])
+    condition     = alltrue([for v in ["0.2.0", "0.10.1", "1.0.0"] : can(regex(local.release_tag_pattern, "refs/tags/${v}"))]) && alltrue([for v in ["0.0.9", "0.1.0", "v0.1.0", "0.1.0-rc.1", "01.1.0"] : !can(regex(local.release_tag_pattern, "refs/tags/${v}"))])
     error_message = "릴리스 버전 필터 오류"
   }
   assert {
