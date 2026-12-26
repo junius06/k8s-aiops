@@ -1,2 +1,0 @@
-nohup: ignoring input
-Error from server (AlreadyExists): error when creating "STDIN": pods "incident-drill" already exists
