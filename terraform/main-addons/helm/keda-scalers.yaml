@@ -10,6 +10,28 @@ helm_wait             : true
 helm_cleanup_on_fail  : true
 helm_timeout          : 180
 
+# CPU는 요청량 대비 사용률, 메모리는 Pod당 평균 사용량을 기준으로 한다.
+scalingPolicies:
+  standard: &standard
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: AverageValue
+      metadata:
+        value: "350Mi"
+
+  sensitive: &sensitive
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "50"
+    - type: memory
+      metricType: AverageValue
+      metadata:
+        value: "300Mi"
+
 helm_values:
   # 전 네임스페이스에서 재사용 가능한 AWS CloudWatch Pod Identity 인증 객체
   clusterTriggerAuthentications:
@@ -18,34 +40,81 @@ helm_values:
         provider: "aws"
         identityOwner: "keda"
 
-  # Online Boutique(frontend 등) 배포 후 아래 주석을 해제해 KEDA 오토스케일링 활성화
-  scaledObjects: {}
-  # scaledObjects:
-  #   frontend-keda-scaler:
-  #     namespace: "default"
-  #     targetDeployment: "frontend"
-  #     pollingInterval: 15  # 외부 트리거(CloudWatch 등) 조회 주기(초) — CPU는 HPA 기본 15초 주기
-  #     cooldownPeriod: 60   # 1 → 0(Scale-to-Zero) 축소 대기 시간(초) — 1개 이상 축소는 HPA 기본 300초
-  #     minReplicaCount: 2   # 최소 유지 파드 수
-  #     maxReplicaCount: 10  # 최대 확장 파드 수
-  #     triggers:
-  #       # Option A: CPU 사용률 기반 (metrics-server 활용)
-  #       - type: "cpu"
-  #         metricType: "Utilization"
-  #         metadata:
-  #           value: "60"
-  #       # Option B: AWS CloudWatch ALB 요청 수 기반 (ALB 배포 후 LoadBalancer ARN Suffix 기입)
-  #       # - type: "aws-cloudwatch"
-  #       #   authenticationRef:
-  #       #     name: "aws-cloudwatch-pod-identity"
-  #       #     kind: "ClusterTriggerAuthentication"
-  #       #   metadata:
-  #       #     namespace: "AWS/ApplicationELB"
-  #       #     metricName: "RequestCountPerTarget"
-  #       #     dimensionName: "TargetGroup"
-  #       #     dimensionValue: "targetgroup/<TG_NAME>/<TG_ID>"
-  #       #     targetMetricValue: "100"
-  #       #     minMetricValue: "0"
-  #       #     awsRegion: "${region}"
-  #       #     metricCollectionTime: "60"
-  #       #     metricStat: "Sum"
+  # 부하 생성기와 Redis는 자동 확장 대상에서 제외한다.
+  scaledObjects:
+    frontend-keda-scaler:
+      namespace: application
+      targetDeployment: frontend
+      minReplicaCount: 1
+      maxReplicaCount: 5
+      triggers: *sensitive
+
+    cartservice-keda-scaler:
+      namespace: application
+      targetDeployment: cartservice
+      minReplicaCount: 1
+      maxReplicaCount: 5
+      triggers: *standard
+
+    checkoutservice-keda-scaler:
+      namespace: application
+      targetDeployment: checkoutservice
+      minReplicaCount: 1
+      maxReplicaCount: 5
+      triggers: *sensitive
+
+    currencyservice-keda-scaler:
+      namespace: application
+      targetDeployment: currencyservice
+      minReplicaCount: 1
+      maxReplicaCount: 3
+      triggers: *standard
+
+    paymentservice-keda-scaler:
+      namespace: application
+      targetDeployment: paymentservice
+      minReplicaCount: 1
+      maxReplicaCount: 3
+      triggers: *standard
+
+    productcatalogservice-keda-scaler:
+      namespace: application
+      targetDeployment: productcatalogservice
+      minReplicaCount: 1
+      maxReplicaCount: 5
+      triggers: *standard
+
+    recommendationservice-keda-scaler:
+      namespace: application
+      targetDeployment: recommendationservice
+      minReplicaCount: 1
+      maxReplicaCount: 3
+      triggers: *standard
+
+    shippingservice-keda-scaler:
+      namespace: application
+      targetDeployment: shippingservice
+      minReplicaCount: 1
+      maxReplicaCount: 3
+      triggers: *standard
+
+    emailservice-keda-scaler:
+      namespace: application
+      targetDeployment: emailservice
+      minReplicaCount: 1
+      maxReplicaCount: 3
+      triggers: *standard
+
+    adservice-keda-scaler:
+      namespace: application
+      targetDeployment: adservice
+      minReplicaCount: 1
+      maxReplicaCount: 3
+      triggers: *standard
+
+    shoppingassistantservice-keda-scaler:
+      namespace: application
+      targetDeployment: shoppingassistantservice
+      minReplicaCount: 1
+      maxReplicaCount: 3
+      triggers: *standard
