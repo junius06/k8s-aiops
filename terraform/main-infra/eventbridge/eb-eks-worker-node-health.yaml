@@ -1,0 +1,31 @@
+##################################
+# EventBridge Rule (TASK-03)
+# EC2 하드웨어 장애 / 인스턴스 폐기(Retirement) / EKS AWS Health 이벤트 감지
+##################################
+eventbridge_rule_name        : "${env}-${project}-${region_name}-eb-eks-worker-node-health"
+eventbridge_rule_description : "TASK-03: EC2/EKS AWS Health 하드웨어 장애 및 예정된 유지보수 이벤트 감지"
+eventbridge_event_bus_name   : "default"
+eventbridge_rule_state       : "ENABLED"
+eventbridge_rule_role_arn    : ""
+
+eventbridge_event_pattern:
+  source:
+    - "aws.health"
+  detail-type:
+    - "AWS Health Event"
+  detail:
+    service:
+      - "EC2"
+      - "EKS"
+    eventTypeCategory:
+      - "issue"
+      - "scheduledChange"
+
+eventbridge_targets:
+  - target_id : "cw-logs-eks-node-health"
+    arn       : "arn:aws:logs:${region}:${account_id}:log-group:/aws/events/${env}-${project}-${region_name}-eks-node-failure"
+
+eventbridge_rule_tags:
+  Name      : "${env}-${project}-${region_name}-eb-eks-worker-node-health"
+  Scenario  : "TASK-03"
+  Component : "eks-worker-node"

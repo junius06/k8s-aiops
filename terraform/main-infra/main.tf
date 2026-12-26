@@ -245,3 +245,61 @@ module "vpc" {
 
   vpc_flow_log_s3_name = try(each.value.vpc_flow_log_s3_name, null) != null ? each.value.vpc_flow_log_s3_name : ""
 }
+
+################
+# CW Log Group
+################
+locals {
+  cw_log_group_files = fileset("${path.module}/cw_log_group", "*.yaml")
+
+  cw_log_groups_list = [
+    for file in local.cw_log_group_files : yamldecode(templatefile("${path.module}/cw_log_group/${file}", {
+      env         = var.env
+      project     = var.project
+      region_name = var.region_name
+      region      = var.region
+      account_id  = var.account_id
+    }))
+  ]
+
+  cw_log_groups = { for lg in local.cw_log_groups_list : lg.cw_log_group_name => lg }
+}
+
+module "cw_log_group" {
+  source = "../modules/terraform-aws-global-cw-log-group"
+
+  for_each = local.cw_log_groups
+
+  cw_log_group_info = { (each.key) = each.value }
+
+  depends_on = [module.iam_role]
+}
+
+################
+# EventBridge
+################
+locals {
+  eventbridge_files = fileset("${path.module}/eventbridge", "*.yaml")
+
+  eventbridges_list = [
+    for file in local.eventbridge_files : yamldecode(templatefile("${path.module}/eventbridge/${file}", {
+      env         = var.env
+      project     = var.project
+      region_name = var.region_name
+      region      = var.region
+      account_id  = var.account_id
+    }))
+  ]
+
+  eventbridges = { for eb in local.eventbridges_list : eb.eventbridge_rule_name => eb }
+}
+
+module "eventbridge" {
+  source = "../modules/terraform-aws-global-eventbridge"
+
+  for_each = local.eventbridges
+
+  eventbridge_info = { (each.key) = each.value }
+
+  depends_on = [module.cw_log_group, module.iam_role]
+}

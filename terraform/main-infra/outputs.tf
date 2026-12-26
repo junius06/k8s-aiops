@@ -66,3 +66,19 @@ output "ec2_public_ips" {
     ec2_name => ec2_mod.ec2[ec2_name].public_ip
   }
 }
+
+output "cw_log_group_arns" {
+  description = "CloudWatch Log Group 이름별 ARN 맵"
+  value = {
+    for lg_name, lg_mod in module.cw_log_group :
+    lg_name => lg_mod.cw_log_group[lg_name].arn
+  }
+}
+
+output "eventbridge_rule_arns" {
+  description = "EventBridge Rule 이름별 ARN 맵"
+  value = {
+    for rule_name, eb_mod in module.eventbridge :
+    rule_name => eb_mod.eventbridge_rule[rule_name].arn
+  }
+}

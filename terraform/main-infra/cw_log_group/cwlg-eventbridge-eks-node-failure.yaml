@@ -1,0 +1,39 @@
+##################################
+# CloudWatch Log Group (TASK-03)
+# EventBridge에서 수집한 EKS 워커 노드 장애(EC2 상태 변경 / AWS Health) 이벤트 저장소
+##################################
+cw_log_group_name              : "/aws/events/${env}-${project}-${region_name}-eks-node-failure"
+cw_log_group_retention_in_days : 14
+cw_log_group_class             : "STANDARD"
+cw_log_group_kms_key_arn       : ""
+cw_log_group_skip_destroy      : false
+
+cw_log_group_tags:
+  Name      : "/aws/events/${env}-${project}-${region_name}-eks-node-failure"
+  Scenario  : "TASK-03"
+  Component : "eks-worker-node"
+
+# EventBridge가 CloudWatch Logs에 이벤트를 기록할 수 있도록 리소스 정책 부여
+cw_log_group_resource_policy:
+  policy_name: "${env}-${project}-${region_name}-cwlg-pol-eb-eks-node-failure"
+  policy_document:
+    Version: "2012-10-17"
+    Statement:
+      - Sid: "TrustEventsToStoreLogEvent"
+        Effect: "Allow"
+        Principal:
+          Service:
+            - "events.amazonaws.com"
+            - "delivery.logs.amazonaws.com"
+        Action:
+          - "logs:CreateLogStream"
+          - "logs:PutLogEvents"
+        Resource: "arn:aws:logs:${region}:${account_id}:log-group:/aws/events/${env}-${project}-${region_name}-eks-node-failure:*"
+
+# 추후 Lambda / Firehose 등으로 실시간 스트리밍이 필요할 때 추가
+cw_log_group_subscription_filters: []
+  # - name            : "${env}-${project}-${region_name}-sf-eks-node-failure"
+  #   role_arn        : ""
+  #   filter_pattern  : ""
+  #   destination_arn : "arn:aws:lambda:${region}:${account_id}:function:<FUNCTION_NAME>"
+  #   distribution    : ""

@@ -1,0 +1,42 @@
+##################################
+# EventBridge Rule (TASK-03)
+# EKS 워커 노드 EC2 강제 중지/종료 시 kubelet 타임아웃(40초)+Eviction(5분) 대기 전 즉시 감지
+##################################
+eventbridge_rule_name        : "${env}-${project}-${region_name}-eb-eks-worker-node-state-change"
+eventbridge_rule_description : "TASK-03: EKS 워커 노드 EC2 강제 중지/종료(stopping/stopped/shutting-down/terminated) 즉시 감지"
+eventbridge_event_bus_name   : "default"
+eventbridge_rule_state       : "ENABLED"
+eventbridge_rule_role_arn    : ""
+
+eventbridge_event_pattern:
+  source:
+    - "aws.ec2"
+  detail-type:
+    - "EC2 Instance State-change Notification"
+  detail:
+    state:
+      - "stopping"
+      - "stopped"
+      - "shutting-down"
+      - "terminated"
+
+eventbridge_targets:
+  # 1) CloudWatch Logs 적재 (AWS Ops Agent RCA 상관 분석 및 CloudWatch Alarm 연계용)
+  - target_id : "cw-logs-eks-node-failure"
+    arn       : "arn:aws:logs:${region}:${account_id}:log-group:/aws/events/${env}-${project}-${region_name}-eks-node-failure"
+
+  # 2) (선택) 추후 SNS/Slack 알림 또는 Lambda/SSM 자동 Cordon·Drain 연계 시 주석 해제
+  # - target_id : "sns-eks-node-failure-alert"
+  #   arn       : "arn:aws:sns:${region}:${account_id}:${env}-${project}-${region_name}-sns-ops-alert"
+  #   input_transformer:
+  #     input_paths:
+  #       instance : "$.detail.instance-id"
+  #       state    : "$.detail.state"
+  #       time     : "$.time"
+  #       region   : "$.region"
+  #     input_template: "\"[TASK-03] EKS Worker EC2 상태 변경 감지 - instance=<instance>, state=<state>, region=<region>, time=<time>\""
+
+eventbridge_rule_tags:
+  Name      : "${env}-${project}-${region_name}-eb-eks-worker-node-state-change"
+  Scenario  : "TASK-03"
+  Component : "eks-worker-node"
