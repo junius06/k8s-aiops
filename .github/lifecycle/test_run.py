@@ -265,6 +265,23 @@ class LifecycleTests(unittest.TestCase):
 
 
 class NamespaceTests(unittest.TestCase):
+    def test_adopt_only_existing_legacy_namespace(self):
+        old = {"type": "kubernetes_namespace_v1", "name": "application", "instances": [
+            {"attributes": {"id": "application", "metadata": [{"uid": "original"}]}}]}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run, "ADDONS", Path(tmp)), \
+                patch.object(run, "managed", side_effect=[[], [old], [old], [old]]), \
+                patch.object(run, "run", side_effect=["", "other", "original"]) as command:
+            path = Path(tmp) / "adopt_namespace.tf"
+            run.adopt_application_namespace()
+            command.assert_not_called()
+            run.adopt_application_namespace()
+            with self.assertRaisesRegex(RuntimeError, "different application"):
+                run.adopt_application_namespace()
+            self.assertFalse(path.exists())
+            run.adopt_application_namespace()
+            self.assertIn("to = kubernetes_namespace_v1.application", path.read_text())
+            self.assertIn('id = "application"', path.read_text())
+
     config = {"prefix": "online-boutique", "services": ["redis-cart", "cartservice"]}
 
     @patch.object(run, "run")
@@ -272,9 +289,10 @@ class NamespaceTests(unittest.TestCase):
         command.side_effect = [
             '[{"name":"online-boutique-cartservice","namespace":"application","status":"deployed"},'
             '{"name":"online-boutique-redis-cart","namespace":"redis-cart","status":"deployed"}]',
-            None, None, "[]", None, '{"items":[]}',
+            None, None, "[]", '{"items":[]}',
         ]
         run.uninstall(self.config)
+        self.assertFalse(any(c.args[:3] == ("kubectl", "delete", "namespace") for c in command.call_args_list))
         self.assertEqual([c.args[2:5] for c in command.call_args_list if c.args[1] == "uninstall"],
                          [("online-boutique-cartservice", "-n", "application"),
                           ("online-boutique-redis-cart", "-n", "redis-cart")])
@@ -284,4 +302,5 @@ class NamespaceTests(unittest.TestCase):
         command.return_value = '[{"name":"online-boutique-cartservice","namespace":"other","status":"deployed"}]'
         with self.assertRaises(RuntimeError):
             run.uninstall(self.config)
+        self.assertFalse(any(c.args[:3] == ("kubectl", "delete", "namespace") for c in command.call_args_list))
         self.assertEqual(command.call_count, 1)

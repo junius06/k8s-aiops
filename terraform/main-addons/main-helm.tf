@@ -122,7 +122,7 @@ module "helm_tier3_controllers" {
 module "helm_tier4_apps" {
   source     = "../modules/terraform-aws-global-helm"
   for_each   = local.tier4_apps
-  depends_on = [module.helm_tier3_controllers]
+  depends_on = [module.helm_tier3_controllers, kubernetes_namespace_v1.application]
 
   release_name     = each.key
   namespace        = each.value.helm_namespace

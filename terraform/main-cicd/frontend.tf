@@ -49,19 +49,20 @@ data "aws_security_group" "frontend" {
   tags   = { Name = "${local.frontend_prefix}-sg-alb" }
 }
 
-# AmazonEKSEditPolicy does not cover the controller's custom resources.
-resource "kubernetes_namespace_v1" "application" {
-  count = local.release.enabled ? 1 : 0
-  metadata {
-    name = one(local.service_namespaces)
+# main-addons now owns the namespace. Forget the legacy count instance without deleting it.
+removed {
+  from = kubernetes_namespace_v1.application
+  lifecycle {
+    destroy = false
   }
 }
 
+# AmazonEKSEditPolicy does not cover the controller's custom resources.
 resource "kubernetes_role_v1" "frontend_binding" {
   count = local.release.enabled ? 1 : 0
   metadata {
     name      = "frontend-target-binding"
-    namespace = kubernetes_namespace_v1.application[0].metadata[0].name
+    namespace = one(local.service_namespaces)
   }
   rule {
     api_groups = ["elbv2.k8s.aws"]
@@ -74,7 +75,7 @@ resource "kubernetes_role_binding_v1" "frontend_binding" {
   count = local.release.enabled ? 1 : 0
   metadata {
     name      = "frontend-target-binding"
-    namespace = kubernetes_namespace_v1.application[0].metadata[0].name
+    namespace = one(local.service_namespaces)
   }
   role_ref {
     api_group = "rbac.authorization.k8s.io"

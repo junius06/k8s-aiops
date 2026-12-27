@@ -24,9 +24,10 @@ Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform stat
 
 [prepare.py](prepare.py)가 실행기 임시 경로에 세 루트와 모듈을 복사합니다. 세 루트에 기존 개발 설정과 프로젝트 이름을 사용합니다. 작업 복사본에서만 ARM64 이미지용 `t4g.large` 노드 2대와 EKS 버전에 맞는 AL2023 AMI를 선택합니다. 기본 노드 그룹의 Karpenter 전용 테인트를 제거하고 EKS에 애드온 버전 선택을 맡깁니다. CodeDeploy 실행기는 첫 번째 EKS 공개 서브넷에 배치됩니다.
 
-- **start** — 인프라 적용 후 클러스터, 관리형 노드 그룹, 애드온, Kubernetes 노드와 CoreDNS를 확인합니다. 이후 main-addons를 적용하고 AWS Load Balancer Controller가 준비되면 main-cicd를 적용합니다. 그 후 [run.py](run.py)가 CodePipeline을 직접 한 번 시작하고 해당 실행 ID의 성공과 Helm 릴리스 및 Deployment 롤아웃을 확인합니다. application 네임스페이스의 frontend Ingress 주소로 외부 HTTPS 응답을 확인하고 URL을 출력합니다. Terraform의 중복 초기 실행은 임시 복사본에서 끕니다.
+- **start** — 인프라 적용 후 클러스터, 관리형 노드 그룹, 애드온, Kubernetes 노드와 CoreDNS를 확인합니다. 이후 main-addons에서 `application` 네임스페이스를 먼저 만들고 KEDA ScaledObject를 배포합니다. AWS Load Balancer Controller가 준비되면 main-cicd를 적용합니다. 그 후 [run.py](run.py)가 CodePipeline을 직접 한 번 시작하고 해당 실행 ID의 성공과 Helm 릴리스 및 Deployment 롤아웃을 확인합니다. application 네임스페이스의 frontend Ingress 주소로 외부 HTTPS 응답을 확인하고 URL을 출력합니다. Terraform의 중복 초기 실행은 임시 복사본에서 끕니다.
+- **기존 환경 이전** — 처음에는 `start`를 실행하세요. main-cicd 상태의 네임스페이스 UID가 클러스터와 같으면 main-addons에 가져오고, 이후 main-cicd는 실제 객체를 삭제하지 않고 기존 상태 기록을 해제합니다. UID가 다르면 중단합니다. 수동 실행 시에는 같은 백엔드와 클러스터를 확인한 뒤 기존 객체를 main-addons에서 `terraform import kubernetes_namespace_v1.application application`으로 먼저 등록하고 main-addons → main-cicd 순서로 적용하세요. 이미 등록된 객체는 다시 가져올 필요가 없습니다.
 - **배포 버전** — 실행 커밋에서 도달 가능한 가장 높은 정식 버전 태그를 사용합니다. 앱과 Helm 차트는 항상 같은 커밋에서 가져옵니다.
-- **stop** — 진행 중인 파이프라인이 있으면 중단합니다. Helm 릴리스와 전용 `application` 네임스페이스 전체를 삭제하고 ALB 삭제를 기다린 후 관리 대상 자체 서명 인증서를 삭제합니다. ECR과 아티팩트 버킷을 비운 후 main-cicd → main-addons → main-infra 순으로 `terraform destroy -auto-approve`를 실행합니다. 세 상태의 관리 리소스, 클러스터 ALB와 프로젝트·환경 태그로 조회되는 AWS 리소스를 출력합니다. 상태 밖의 태그 없는 리소스는 이 검사에서 누락될 수 있습니다. 중간 단계가 실패하면 다음 삭제 단계로 넘어가지 않습니다.
+- **stop** — 진행 중인 파이프라인이 있으면 중단합니다. 앱 Helm 릴리스를 삭제하고 ALB 삭제를 기다린 후 관리 대상 자체 서명 인증서를 삭제합니다. ECR과 아티팩트 버킷을 비운 후 main-cicd → main-addons → main-infra 순으로 `terraform destroy -auto-approve`를 실행합니다. main-addons는 KEDA ScaledObject 제거 후 전용 `application` 네임스페이스를 삭제합니다. 세 상태의 관리 리소스, 클러스터 ALB와 프로젝트·환경 태그로 조회되는 AWS 리소스를 출력합니다. 상태 밖의 태그 없는 리소스는 이 검사에서 누락될 수 있습니다. 중간 단계가 실패하면 다음 삭제 단계로 넘어가지 않습니다.
 
 ### 프런트엔드 접속
 

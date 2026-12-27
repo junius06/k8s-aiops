@@ -175,11 +175,36 @@ def adopt_https_rule(config):
             '}\n')
 
 
+def adopt_application_namespace():
+    """Import only the namespace previously managed by the CI/CD root."""
+    legacy = [item["attributes"] for resource in managed(CICD)
+              if resource.get("type") == "kubernetes_namespace_v1"
+              and resource.get("name") == "application" and not resource.get("module")
+              for item in resource["instances"]]
+    if not legacy:
+        return
+    previous, = legacy
+    uid = run("kubectl", "get", "namespace", NAMESPACE, "--ignore-not-found",
+              "-o", "jsonpath={.metadata.uid}", capture=True)
+    if not uid:
+        return  # A fresh cluster needs a new namespace.
+    if previous["id"] != NAMESPACE or previous["metadata"][0]["uid"] != uid:
+        raise RuntimeError("Refusing to adopt a different application namespace")
+    # The working tree is disposable. Import is idempotent if the last start
+    # completed main-addons but failed before main-cicd forgot its old binding.
+    (ADDONS / "adopt_namespace.tf").write_text(
+        'import {\n'
+        '  to = kubernetes_namespace_v1.application\n'
+        f'  id = "{NAMESPACE}"\n'
+        '}\n')
+
+
 def start(config):
     adopt_https_rule(config)
     tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
     ready(cluster, config["addons"])
+    adopt_application_namespace()
     # Avoid creating KEDA Services while the ALB admission webhook is starting.
     try:
         tf(ADDONS, "apply", "-auto-approve", "-parallelism=1", f"-lock-timeout={LOCK_TIMEOUT}")
@@ -249,7 +274,6 @@ def uninstall(config):
                 run("helm", "uninstall", name, "-n", namespace, "--wait", "--timeout", "10m")
     if releases(config):
         raise RuntimeError("Helm releases remain")
-    run("kubectl", "delete", "namespace", NAMESPACE, "--ignore-not-found", "--wait", "--timeout=10m")
     objects = json.loads(run("kubectl", "get", "deployment,service,serviceaccount,pod",
                              "--all-namespaces", "-o", "json", capture=True))
     for obj in objects["items"]:
