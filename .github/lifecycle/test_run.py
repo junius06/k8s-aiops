@@ -194,15 +194,31 @@ class LifecycleTests(unittest.TestCase):
                 run, "run", return_value="example.ap-northeast-2.elb.amazonaws.com") as command:
             run.start({"account": "123", "addons": [], "prefix": "app", "services": ["frontend"]})
             reuse.assert_called_once_with("123")
-            self.assertIn("-var=reuse_artifact_bucket=true", self.tf.call_args.args)
+            self.assertIn("-var=reuse_artifact_bucket=true", self.tf.call_args_list[2].args)
             release.assert_called_once_with("active")
             self.assertEqual(command.call_args.args[-1], "https://example.ap-northeast-2.elb.amazonaws.com/")
             self.assertIn("--cacert", command.call_args.args)
             self.assertNotIn("--insecure", command.call_args.args)
             self.cleanup.assert_called_once_with(self.tls.call_args.args[0], self.aws, keep="arn:test")
         self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
-                         [(root, "apply", "-auto-approve") for root in run.ROOTS])
+                         [(root, "apply", "-auto-approve") for root in (*run.ROOTS, run.ADDONS)])
+        bootstrap = self.tf.call_args_list[1].args
+        self.assertIn("-target=module.helm_tier3_controllers", bootstrap)
+        self.assertIn("-target=kubernetes_namespace_v1.application", bootstrap)
+        self.assertFalse(any(arg.startswith("-target") for arg in self.tf.call_args.args[1:]))
         self.assertTrue(all(c.args[-1] == "-lock-timeout=15m" for c in self.tf.call_args_list))
+
+    def test_failed_rollout_skips_scalers(self):
+        self.outputs.side_effect = [{"eks_cluster_endpoints": {"test": "endpoint"}},
+                                    {"eks_deployment": {"cluster": "test", "enabled": True},
+                                     "pipeline_name": {"pipeline": "active"}}]
+        with patch.object(run, "ready"), patch.object(run, "reuse_artifacts", return_value=False), \
+                patch.object(run, "release"), patch.object(run, "releases", return_value={
+                    ("application", "app-frontend"): "deployed"}), patch.object(
+                    run, "run", side_effect=["", subprocess.CalledProcessError(1, "rollout")]):
+            with self.assertRaises(subprocess.CalledProcessError):
+                run.start({"account": "123", "addons": [], "prefix": "app", "services": ["frontend"]})
+        self.assertEqual([c.args[0] for c in self.tf.call_args_list], list(run.ROOTS))
 
     def test_stores(self):
         self.apps.extend([{"type": "aws_ecr_repository", "instances": [{"attributes": {"name": "app"}}]},

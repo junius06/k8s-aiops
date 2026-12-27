@@ -199,20 +199,27 @@ def adopt_application_namespace():
         '}\n')
 
 
+def apply_addons(*targets):
+    # Avoid creating KEDA Services while the ALB admission webhook is starting.
+    try:
+        tf(ADDONS, "apply", "-auto-approve", "-parallelism=1", *targets, f"-lock-timeout={LOCK_TIMEOUT}")
+    except subprocess.CalledProcessError:
+        for namespace in ("aws-load-balancer", "keda"):
+            subprocess.run(["kubectl", "-n", namespace, "get", "events",
+                            "--field-selector=type=Warning", "--request-timeout=15s"])
+        raise
+
+
 def start(config):
     adopt_https_rule(config)
     tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
     cluster, = outputs(INFRA)["eks_cluster_endpoints"]
     ready(cluster, config["addons"])
     adopt_application_namespace()
-    # Avoid creating KEDA Services while the ALB admission webhook is starting.
-    try:
-        tf(ADDONS, "apply", "-auto-approve", "-parallelism=1", f"-lock-timeout={LOCK_TIMEOUT}")
-    except subprocess.CalledProcessError:
-        for namespace in ("aws-load-balancer", "keda"):
-            subprocess.run(["kubectl", "-n", namespace, "get", "events",
-                            "--field-selector=type=Warning", "--request-timeout=15s"])
-        raise
+    # KEDA admission requires the target Deployments to exist. Leave tier 4
+    # untouched on retries until CodePipeline has rolled out the applications.
+    apply_addons("-target=module.helm_tier3_controllers",
+                 "-target=kubernetes_namespace_v1.application")
     run("kubectl", "-n", "aws-load-balancer", "rollout", "status",
         "deployment/aws-load-balancer-controller", "--timeout=10m")
     flags = []
@@ -231,6 +238,7 @@ def start(config):
         run("kubectl", "-n", NAMESPACE, "rollout", "status",
             f"deployment/{service}", "--timeout=5m")
 
+    apply_addons()
     run("kubectl", "-n", NAMESPACE, "wait", "ingress/frontend",
         "--for=jsonpath={.status.loadBalancer.ingress[0].hostname}", "--timeout=10m")
     host = run("kubectl", "-n", NAMESPACE, "get", "ingress/frontend",
