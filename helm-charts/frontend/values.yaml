@@ -10,7 +10,7 @@ affinity: {}
 topologySpreadConstraints: []
 resources:
   requests:
-    cpu: 50m
+    cpu: 500m
     memory: 64Mi
   limits:
     memory: 512Mi

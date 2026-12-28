@@ -11,6 +11,11 @@ helm_cleanup_on_fail  : true
 helm_timeout          : 600
 
 helm_values:
+  tolerations:
+    - key: "role"
+      operator: "Equal"
+      value: "karpenter"
+      effect: "NoSchedule"
   operator:
     replicaCount: 1
   metricsServer:

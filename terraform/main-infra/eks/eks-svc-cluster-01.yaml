@@ -39,14 +39,14 @@ eks_cluster_addon: # default addon : coredns/kube-proxy/vpc-cni 우선 생성 �
     role_arn: ""
     configuration_values: "{\"enableNetworkPolicy\":\"true\"}" # Network Policy Enable
     configuration_conflicts_method: "NONE"
-  - name: "aws-ebs-csi-driver"
-    version: "v1.70.0-eksbuild.1"
-    role_arn: ""
-    configuration_values: "{\"controller\":{\"tolerations\":[{\"key\":\"CriticalAddonsOnly\",\"operator\":\"Exists\"},{\"effect\":\"NoExecute\",\"operator\":\"Exists\",\"tolerationSeconds\":300},{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}}"
-    configuration_conflicts_method: "NONE"
-    pod_identity_association:
-      role_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-addon-ebs"
-      service_account: "ebs-csi-controller-sa"
+  # - name: "aws-ebs-csi-driver"
+  #   version: "v1.70.0-eksbuild.1"
+  #   role_arn: ""
+  #   configuration_values: "{\"controller\":{\"tolerations\":[{\"key\":\"CriticalAddonsOnly\",\"operator\":\"Exists\"},{\"effect\":\"NoExecute\",\"operator\":\"Exists\",\"tolerationSeconds\":300},{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}}"
+  #   configuration_conflicts_method: "NONE"
+  #   pod_identity_association:
+  #     role_arn: "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-eks-addon-ebs"
+  #     service_account: "ebs-csi-controller-sa"
   - name: "eks-pod-identity-agent"
     version: "v1.5.0-eksbuild.3"
     role_arn: ""
@@ -56,6 +56,11 @@ eks_cluster_addon: # default addon : coredns/kube-proxy/vpc-cni 우선 생성 �
     version: "v0.9.2-eksbuild.1"
     role_arn: ""
     configuration_values: "{\"replicas\":1,\"tolerations\":[{\"key\":\"CriticalAddonsOnly\",\"operator\":\"Exists\"},{\"key\":\"role\",\"operator\":\"Equal\",\"value\":\"karpenter\",\"effect\":\"NoSchedule\"}]}"
+    configuration_conflicts_method: "NONE"
+  - name: "amazon-cloudwatch-observability"
+    version: "v8.0.1-eksbuild.1"
+    role_arn: ""
+    configuration_values: "{\"tolerations\":[{\"operator\":\"Exists\"}]}"
     configuration_conflicts_method: "NONE"
 ##################################
 # EKS Node Group

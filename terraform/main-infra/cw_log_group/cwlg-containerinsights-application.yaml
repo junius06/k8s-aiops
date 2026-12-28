@@ -1,0 +1,17 @@
+##################################
+# CloudWatch Log Group (Container Insights Application Logs)
+# TASK-04 / TASK-05 Log Metric Filter 사전 생성 및 비용 절감용 보존 기간(7일) 강제
+##################################
+cw_log_group_name              : "/aws/containerinsights/${env}-${project}-${region_name}-eks-svc-cluster-01/application"
+cw_log_group_retention_in_days : 7
+cw_log_group_class             : "STANDARD"
+cw_log_group_kms_key_arn       : ""
+cw_log_group_skip_destroy      : false
+
+cw_log_group_tags:
+  Name      : "/aws/containerinsights/${env}-${project}-${region_name}-eks-svc-cluster-01/application"
+  Scenario  : "TASK-00"
+  Component : "container-insights"
+
+cw_log_group_resource_policy      : null
+cw_log_group_subscription_filters : []

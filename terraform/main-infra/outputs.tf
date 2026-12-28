@@ -43,29 +43,29 @@ output "eks_cluster_endpoints" {
   }
 }
 
-output "ec2_instance_ids" {
-  description = "EC2 인스턴스 이름별 인스턴스 ID 맵"
-  value = {
-    for ec2_name, ec2_mod in module.ec2 :
-    ec2_name => ec2_mod.ec2[ec2_name].id
-  }
-}
+# output "ec2_instance_ids" {
+#   description = "EC2 인스턴스 이름별 인스턴스 ID 맵"
+#   value = {
+#     for ec2_name, ec2_mod in module.ec2 :
+#     ec2_name => ec2_mod.ec2[ec2_name].id
+#   }
+# }
 
-output "ec2_private_ips" {
-  description = "EC2 인스턴스 이름별 Private IP 맵"
-  value = {
-    for ec2_name, ec2_mod in module.ec2 :
-    ec2_name => ec2_mod.ec2[ec2_name].private_ip
-  }
-}
+# output "ec2_private_ips" {
+#   description = "EC2 인스턴스 이름별 Private IP 맵"
+#   value = {
+#     for ec2_name, ec2_mod in module.ec2 :
+#     ec2_name => ec2_mod.ec2[ec2_name].private_ip
+#   }
+# }
 
-output "ec2_public_ips" {
-  description = "EC2 인스턴스 이름별 Public IP 맵"
-  value = {
-    for ec2_name, ec2_mod in module.ec2 :
-    ec2_name => ec2_mod.ec2[ec2_name].public_ip
-  }
-}
+# output "ec2_public_ips" {
+#   description = "EC2 인스턴스 이름별 Public IP 맵"
+#   value = {
+#     for ec2_name, ec2_mod in module.ec2 :
+#     ec2_name => ec2_mod.ec2[ec2_name].public_ip
+#   }
+# }
 
 output "cw_log_group_arns" {
   description = "CloudWatch Log Group 이름별 ARN 맵"
@@ -80,5 +80,13 @@ output "eventbridge_rule_arns" {
   value = {
     for rule_name, eb_mod in module.eventbridge :
     rule_name => eb_mod.eventbridge_rule[rule_name].arn
+  }
+}
+
+output "cw_alarm_arns" {
+  description = "CloudWatch Metric Alarm 이름별 ARN 맵"
+  value = {
+    for alarm_name, alarm_mod in module.cw_alarm :
+    alarm_name => alarm_mod.cw_alarm[alarm_name].arn
   }
 }

@@ -71,7 +71,6 @@ def prepare(work, operation):
     version = eks["eks_cluster_version"]
     template, = eks["eks_launch_template"]
     group, = eks["eks_node_group"]
-    group["eks_node_group_taints"] = []
     group["eks_node_group_scaling"].update(desired_size="2", max_size="2")
     template["eks_launch_template_instance_type"] = "t4g.large"
     if operation == "start":
