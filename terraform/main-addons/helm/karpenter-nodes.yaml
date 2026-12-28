@@ -61,7 +61,7 @@ helm_values:
           values:
             - "on-demand"
       limits:
-        cpu: "4"
+        cpu: "2"
       disruption:
         consolidationPolicy: WhenEmptyOrUnderutilized
         consolidateAfter: 1m
