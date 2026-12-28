@@ -46,7 +46,7 @@ helm_values:
       namespace: application
       targetDeployment: frontend
       minReplicaCount: 1
-      maxReplicaCount: 5
+      maxReplicaCount: 10
       triggers: *sensitive
 
     cartservice-keda-scaler:

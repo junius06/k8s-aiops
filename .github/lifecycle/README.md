@@ -22,7 +22,7 @@ Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform stat
 
 ## 실행 동작
 
-[prepare.py](prepare.py)가 실행기 임시 경로에 세 루트와 모듈을 복사합니다. 세 루트에 기존 개발 설정과 프로젝트 이름을 사용합니다. 작업 복사본에서만 ARM64 이미지용 `t4g.large` 노드 2대와 EKS 버전에 맞는 AL2023 AMI를 선택합니다. 기본 노드 그룹의 Karpenter 전용 테인트를 제거하고 EKS에 애드온 버전 선택을 맡깁니다. CodeDeploy 실행기는 첫 번째 EKS 공개 서브넷에 배치됩니다.
+[prepare.py](prepare.py)가 실행기 임시 경로에 세 루트와 모듈을 복사합니다. 세 루트에 기존 개발 설정과 프로젝트 이름을 사용합니다. 작업 복사본에서만 ARM64 이미지용 `t4g.large` 노드 2대와 EKS 버전에 맞는 AL2023 AMI를 선택합니다. 기본 노드 그룹의 Karpenter 전용 테인트는 유지하고 EKS에 애드온 버전 선택을 맡깁니다. CodeDeploy 실행기는 첫 번째 EKS 공개 서브넷에 배치됩니다.
 
 - **start** — 인프라 적용 후 클러스터, 관리형 노드 그룹, 애드온, Kubernetes 노드와 CoreDNS를 확인합니다. 이후 main-addons에서 `application` 네임스페이스와 3단계까지의 컨트롤러를 먼저 준비합니다. AWS Load Balancer Controller가 준비되면 main-cicd를 적용합니다. 그 후 [run.py](run.py)가 CodePipeline을 직접 한 번 시작하고 해당 실행 ID의 성공과 Helm 릴리스 및 Deployment 롤아웃을 확인합니다. KEDA 웹훅이 대상 Deployment를 확인할 수 있도록 이때 main-addons 전체를 적용해 ScaledObject와 simple-nginx를 설치합니다. application 네임스페이스의 frontend Ingress 주소로 외부 HTTPS 응답을 확인하고 URL을 출력합니다. Terraform의 중복 초기 실행은 임시 복사본에서 끕니다.
 - **기존 환경 이전** — 처음에는 `start`를 실행하세요. main-cicd 상태의 네임스페이스 UID가 클러스터와 같으면 main-addons에 가져오고, 이후 main-cicd는 실제 객체를 삭제하지 않고 기존 상태 기록을 해제합니다. UID가 다르면 중단합니다. 수동 실행 시에는 같은 백엔드와 클러스터를 확인한 뒤 기존 객체를 main-addons에서 `terraform import kubernetes_namespace_v1.application application`으로 먼저 등록하고 main-addons → main-cicd 순서로 적용하세요. 이미 등록된 객체는 다시 가져올 필요가 없습니다.
