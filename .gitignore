@@ -5,3 +5,6 @@
 .terraform.lock.hcl
 crash.log
 *.pem
+jmeter.log
+result.jtl
+.DS_Store
