@@ -1,0 +1,40 @@
+##################################
+# CloudWatch Alarm (TASK-05)
+# NetworkPolicy / SG 오설정으로 인한 Silent 통신 단절 감지:
+# 파드는 Running이지만 cartservice -> redis-cart:6379 연결 실패/타임아웃 로그 급증 감지
+##################################
+cw_alarm_name                : "${env}-${project}-${region_name}-cwa-task05-redis-timeout"
+cw_alarm_description         : "TASK-05: cartservice -> redis-cart:6379 연결 실패/타임아웃 급증(1분 내 3건 이상) - NetPol/SG 통신 단절 감지"
+cw_alarm_comparison_operator : "GreaterThanOrEqualToThreshold"
+cw_alarm_evaluation_periods  : 1
+cw_alarm_datapoints_to_alarm : 1
+cw_alarm_threshold           : 3
+cw_alarm_treat_missing_data  : "notBreaching"
+cw_alarm_actions_enabled     : true
+
+cw_alarm_namespace   : "Custom/K8sAIOps"
+cw_alarm_metric_name : "CartRedisConnectionErrorCount"
+cw_alarm_period      : 60
+cw_alarm_statistic   : "Sum"
+cw_alarm_dimensions  : {}
+
+cw_log_metric_filter:
+  name           : "${env}-${project}-${region_name}-lmf-task05-redis-timeout"
+  log_group_name : "/aws/containerinsights/${env}-${project}-${region_name}-eks-svc-cluster-01/application"
+  pattern        : "{ ($.kubernetes.pod_name = \"cartservice*\") && ($.log = \"*RedisConnectionException*\" || $.log = \"*UnableToConnect*\" || $.log = \"*not possible to connect to the redis*\" || $.log = \"*TimeoutException*\" || $.log = \"*connection refused*\") }"
+  metric_transformation:
+    name          : "CartRedisConnectionErrorCount"
+    namespace     : "Custom/K8sAIOps"
+    value         : "1"
+    default_value : "0"
+    unit          : "Count"
+
+# 추후 SNS/Slack/AWS Ops Agent 연동 시 아래 ARN 추가
+cw_alarm_actions                   : []
+cw_alarm_ok_actions                : []
+cw_alarm_insufficient_data_actions : []
+
+cw_alarm_tags:
+  Name      : "${env}-${project}-${region_name}-cwa-task05-redis-timeout"
+  Scenario  : "TASK-05"
+  Component : "cartservice-redis"

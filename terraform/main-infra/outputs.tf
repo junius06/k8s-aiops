@@ -82,3 +82,11 @@ output "eventbridge_rule_arns" {
     rule_name => eb_mod.eventbridge_rule[rule_name].arn
   }
 }
+
+output "cw_alarm_arns" {
+  description = "CloudWatch Metric Alarm 이름별 ARN 맵"
+  value = {
+    for alarm_name, alarm_mod in module.cw_alarm :
+    alarm_name => alarm_mod.cw_alarm[alarm_name].arn
+  }
+}

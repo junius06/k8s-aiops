@@ -1,0 +1,40 @@
+##################################
+# CloudWatch Alarm (TASK-04)
+# 잘못된 배포(Bad Release) -> frontend 런타임 HTTP 500 / RPC 연결 오류 감지
+# Container Insights application 로그 메트릭 필터 기반 (ALB 재생성 시에도 ARN 변경 영향 없음)
+##################################
+cw_alarm_name                : "${env}-${project}-${region_name}-cwa-task04-frontend-5xx"
+cw_alarm_description         : "TASK-04: frontend 런타임 500 / 백엔드 RPC 연결 오류 급증(1분 내 3건 이상) - Bad Release 감지"
+cw_alarm_comparison_operator : "GreaterThanOrEqualToThreshold"
+cw_alarm_evaluation_periods  : 1
+cw_alarm_datapoints_to_alarm : 1
+cw_alarm_threshold           : 3
+cw_alarm_treat_missing_data  : "notBreaching"
+cw_alarm_actions_enabled     : true
+
+cw_alarm_namespace   : "Custom/K8sAIOps"
+cw_alarm_metric_name : "FrontendRuntimeErrorCount"
+cw_alarm_period      : 60
+cw_alarm_statistic   : "Sum"
+cw_alarm_dimensions  : {}
+
+cw_log_metric_filter:
+  name           : "${env}-${project}-${region_name}-lmf-task04-frontend-5xx"
+  log_group_name : "/aws/containerinsights/${env}-${project}-${region_name}-eks-svc-cluster-01/application"
+  pattern        : "{ ($.kubernetes.pod_name = \"frontend*\") && ($.log = \"*500*\" || $.log = \"*could not retrieve cart*\" || $.log = \"*rpc error*\" || $.log = \"*connection refused*\") }"
+  metric_transformation:
+    name          : "FrontendRuntimeErrorCount"
+    namespace     : "Custom/K8sAIOps"
+    value         : "1"
+    default_value : "0"
+    unit          : "Count"
+
+# 추후 SNS/Slack/AWS Ops Agent 연동 시 아래 ARN 추가
+cw_alarm_actions                   : []
+cw_alarm_ok_actions                : []
+cw_alarm_insufficient_data_actions : []
+
+cw_alarm_tags:
+  Name      : "${env}-${project}-${region_name}-cwa-task04-frontend-5xx"
+  Scenario  : "TASK-04"
+  Component : "frontend"

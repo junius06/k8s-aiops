@@ -1,0 +1,31 @@
+##################################
+# CloudWatch Alarm (TASK-01)
+# OOMKilled & CrashLoopBackOff 감지: application 네임스페이스 파드 5분 내 재시작 3회 이상
+# (오탐 방지: 1~2회 일시 재시작 무시, cartservice / currencyservice / paymentservice 모두 커버)
+##################################
+cw_alarm_name                : "${env}-${project}-${region_name}-cwa-task01-oom-restarts"
+cw_alarm_description         : "TASK-01: EKS application 네임스페이스 파드 재시작 급증(5분 내 3회 이상) - OOMKilled/CrashLoopBackOff 감지"
+cw_alarm_comparison_operator : "GreaterThanOrEqualToThreshold"
+cw_alarm_evaluation_periods  : 1
+cw_alarm_datapoints_to_alarm : 1
+cw_alarm_threshold           : 3
+cw_alarm_treat_missing_data  : "notBreaching"
+cw_alarm_actions_enabled     : true
+
+cw_alarm_namespace   : "ContainerInsights"
+cw_alarm_metric_name : "pod_number_of_container_restarts"
+cw_alarm_period      : 300
+cw_alarm_statistic   : "Sum"
+cw_alarm_dimensions:
+  ClusterName : "${env}-${project}-${region_name}-eks-svc-cluster-01"
+  Namespace   : "application"
+
+# 추후 SNS/Slack/AWS Ops Agent 연동 시 아래 ARN 추가
+cw_alarm_actions                   : []
+cw_alarm_ok_actions                : []
+cw_alarm_insufficient_data_actions : []
+
+cw_alarm_tags:
+  Name      : "${env}-${project}-${region_name}-cwa-task01-oom-restarts"
+  Scenario  : "TASK-01"
+  Component : "application-pods"

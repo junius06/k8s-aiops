@@ -303,3 +303,32 @@ module "eventbridge" {
 
   depends_on = [module.cw_log_group, module.iam_role]
 }
+
+################
+# CW Alarm
+################
+locals {
+  cw_alarm_files = fileset("${path.module}/cw_alarm", "*.yaml")
+
+  cw_alarms_list = [
+    for file in local.cw_alarm_files : yamldecode(templatefile("${path.module}/cw_alarm/${file}", {
+      env         = var.env
+      project     = var.project
+      region_name = var.region_name
+      region      = var.region
+      account_id  = var.account_id
+    }))
+  ]
+
+  cw_alarms = { for a in local.cw_alarms_list : a.cw_alarm_name => a }
+}
+
+module "cw_alarm" {
+  source = "../modules/terraform-aws-global-cw-alarm"
+
+  for_each = local.cw_alarms
+
+  cw_alarm_info = { (each.key) = each.value }
+
+  depends_on = [module.cw_log_group, module.eventbridge]
+}

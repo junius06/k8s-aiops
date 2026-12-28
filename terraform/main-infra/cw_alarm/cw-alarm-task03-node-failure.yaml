@@ -1,0 +1,40 @@
+##################################
+# CloudWatch Alarm (TASK-03)
+# EKS 워커 노드 장애(NotReady / EC2 강제 중지) 즉시 감지:
+# EventBridge -> CloudWatch Logs(/aws/events/...-eks-node-failure) 로그 메트릭 필터 기반
+##################################
+cw_alarm_name                : "${env}-${project}-${region_name}-cwa-task03-node-failure"
+cw_alarm_description         : "TASK-03: EKS 워커 노드 EC2 강제 중지/종료 또는 AWS Health 이벤트 감지"
+cw_alarm_comparison_operator : "GreaterThanOrEqualToThreshold"
+cw_alarm_evaluation_periods  : 1
+cw_alarm_datapoints_to_alarm : 1
+cw_alarm_threshold           : 1
+cw_alarm_treat_missing_data  : "notBreaching"
+cw_alarm_actions_enabled     : true
+
+cw_alarm_namespace   : "Custom/K8sAIOps"
+cw_alarm_metric_name : "EksWorkerNodeFailureCount"
+cw_alarm_period      : 60
+cw_alarm_statistic   : "Sum"
+cw_alarm_dimensions  : {}
+
+cw_log_metric_filter:
+  name           : "${env}-${project}-${region_name}-lmf-task03-node-failure"
+  log_group_name : "/aws/events/${env}-${project}-${region_name}-eks-node-failure"
+  pattern        : "{ $.source = \"aws.ec2\" || $.source = \"aws.health\" }"
+  metric_transformation:
+    name          : "EksWorkerNodeFailureCount"
+    namespace     : "Custom/K8sAIOps"
+    value         : "1"
+    default_value : "0"
+    unit          : "Count"
+
+# 추후 SNS/Slack/AWS Ops Agent 연동 시 아래 ARN 추가
+cw_alarm_actions                   : []
+cw_alarm_ok_actions                : []
+cw_alarm_insufficient_data_actions : []
+
+cw_alarm_tags:
+  Name      : "${env}-${project}-${region_name}-cwa-task03-node-failure"
+  Scenario  : "TASK-03"
+  Component : "eks-worker-node"
