@@ -1,0 +1,17 @@
+##################################
+# CloudWatch Log Group (Container Insights Dataplane Logs)
+# Terraform으로 사전 생성해 destroy(stop) 시 자동 삭제되도록 관리
+##################################
+cw_log_group_name              : "/aws/containerinsights/${env}-${project}-${region_name}-eks-svc-cluster-01/dataplane"
+cw_log_group_retention_in_days : 7
+cw_log_group_class             : "STANDARD"
+cw_log_group_kms_key_arn       : ""
+cw_log_group_skip_destroy      : false
+
+cw_log_group_tags:
+  Name      : "/aws/containerinsights/${env}-${project}-${region_name}-eks-svc-cluster-01/dataplane"
+  Scenario  : "TASK-00"
+  Component : "container-insights"
+
+cw_log_group_resource_policy      : null
+cw_log_group_subscription_filters : []

@@ -26,6 +26,7 @@ iam_managed_policy:
 - "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
 - "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
 - "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly" # AmazonEC2ContainerRegistryReadOnly 보다 최소 권한
+- "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy" # EKS Container Insights 메트릭/로그 전송 권한
 ##################################
 # IAM Policy(Custom)
 ##################################

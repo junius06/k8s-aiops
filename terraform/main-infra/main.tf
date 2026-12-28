@@ -1,59 +1,59 @@
 ################
 # EC2
 ################
-locals {
-  ec2_files = fileset("${path.module}/ec2", "*.yaml")
+# locals {
+#   ec2_files = fileset("${path.module}/ec2", "*.yaml")
 
-  ec2_list = [
-    for file in local.ec2_files : yamldecode(templatefile("${path.module}/ec2/${file}", {
-      env         = var.env
-      project     = var.project
-      region_name = var.region_name
-      region      = var.region
-      account_id  = var.account_id
-    }))
-  ]
+#   ec2_list = [
+#     for file in local.ec2_files : yamldecode(templatefile("${path.module}/ec2/${file}", {
+#       env         = var.env
+#       project     = var.project
+#       region_name = var.region_name
+#       region      = var.region
+#       account_id  = var.account_id
+#     }))
+#   ]
 
-  ec2_instances = { for e in local.ec2_list : e.ec2_name => e }
-}
+#   ec2_instances = { for e in local.ec2_list : e.ec2_name => e }
+# }
 
-module "ec2" {
-  source = "../modules/terraform-aws-global-ec2"
+# module "ec2" {
+#   source = "../modules/terraform-aws-global-ec2"
 
-  for_each = local.ec2_instances
+#   for_each = local.ec2_instances
 
-  ec2_list = { (each.key) = each.value }
+#   ec2_list = { (each.key) = each.value }
 
-  ec2_root_eni_info = {
-    ec2_name                       = each.key
-    ec2_root_eni_subnet            = try(module.vpc[each.value.ec2_vpc].pri_sbn[each.value.ec2_root_eni.ec2_root_eni_subnet].id, module.vpc[each.value.ec2_vpc].pub_sbn[each.value.ec2_root_eni.ec2_root_eni_subnet].id, null)
-    ec2_root_eni_attach_eip        = each.value.ec2_root_eni.ec2_root_eni_attach_eip
-    ec2_root_eni_ip                = each.value.ec2_root_eni.ec2_root_eni_ip
-    ec2_root_eni_sg                = [for sg_name in each.value.ec2_root_eni.ec2_root_eni_sg : module.sg[each.value.ec2_vpc].sg[sg_name].id]
-    ec2_root_eni_source_dest_check = each.value.ec2_root_eni.ec2_root_eni_source_dest_check
-  }
+#   ec2_root_eni_info = {
+#     ec2_name                       = each.key
+#     ec2_root_eni_subnet            = try(module.vpc[each.value.ec2_vpc].pri_sbn[each.value.ec2_root_eni.ec2_root_eni_subnet].id, module.vpc[each.value.ec2_vpc].pub_sbn[each.value.ec2_root_eni.ec2_root_eni_subnet].id, null)
+#     ec2_root_eni_attach_eip        = each.value.ec2_root_eni.ec2_root_eni_attach_eip
+#     ec2_root_eni_ip                = each.value.ec2_root_eni.ec2_root_eni_ip
+#     ec2_root_eni_sg                = [for sg_name in each.value.ec2_root_eni.ec2_root_eni_sg : module.sg[each.value.ec2_vpc].sg[sg_name].id]
+#     ec2_root_eni_source_dest_check = each.value.ec2_root_eni.ec2_root_eni_source_dest_check
+#   }
 
-  ec2_sub_eni_info = {
-    for k, v in each.value.ec2_sub_eni : k => {
-      ec2_name                      = each.key
-      ec2_sub_eni_subnet            = try(module.vpc[each.value.ec2_vpc].pri_sbn[v.ec2_sub_eni_subnet].id, module.vpc[each.value.ec2_vpc].pub_sbn[v.ec2_sub_eni_subnet].id, null)
-      ec2_sub_eni_ip                = v.ec2_sub_eni_ip
-      ec2_sub_eni_sg                = [for sg_name in v.ec2_sub_eni_sg : module.sg[each.value.ec2_vpc].sg[sg_name].id]
-      ec2_sub_eni_source_dest_check = v.ec2_sub_eni_source_dest_check
-    } if length(each.value.ec2_sub_eni) > 0
-  }
+#   ec2_sub_eni_info = {
+#     for k, v in each.value.ec2_sub_eni : k => {
+#       ec2_name                      = each.key
+#       ec2_sub_eni_subnet            = try(module.vpc[each.value.ec2_vpc].pri_sbn[v.ec2_sub_eni_subnet].id, module.vpc[each.value.ec2_vpc].pub_sbn[v.ec2_sub_eni_subnet].id, null)
+#       ec2_sub_eni_ip                = v.ec2_sub_eni_ip
+#       ec2_sub_eni_sg                = [for sg_name in v.ec2_sub_eni_sg : module.sg[each.value.ec2_vpc].sg[sg_name].id]
+#       ec2_sub_eni_source_dest_check = v.ec2_sub_eni_source_dest_check
+#     } if length(each.value.ec2_sub_eni) > 0
+#   }
 
-  ec2_user_data = try(each.value.ec2_user_data_file, "") != "" ? templatefile("${path.module}/ec2/user_data/${each.value.ec2_user_data_file}", {
-    env         = var.env
-    project     = var.project
-    region_name = var.region_name
-    region      = var.region
-    account_id  = var.account_id
-    ec2_name    = each.key
-  }) : null
+#   ec2_user_data = try(each.value.ec2_user_data_file, "") != "" ? templatefile("${path.module}/ec2/user_data/${each.value.ec2_user_data_file}", {
+#     env         = var.env
+#     project     = var.project
+#     region_name = var.region_name
+#     region      = var.region
+#     account_id  = var.account_id
+#     ec2_name    = each.key
+#   }) : null
 
-  depends_on = [module.iam_role]
-}
+#   depends_on = [module.iam_role]
+# }
 
 ################
 # EKS
