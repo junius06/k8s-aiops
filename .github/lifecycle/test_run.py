@@ -303,10 +303,20 @@ class LifecycleTests(unittest.TestCase):
             run.stop({"project": "test"})
         self.assertEqual(self.tf.call_count, 1)
 
-    def test_active_pipeline(self):
-        self.outputs.return_value = {"pipeline_name": {"pipeline": "active"}}
-        with patch.object(run, "aws", return_value={"pipelineExecutionSummaries": [
-                {"status": "InProgress"}]}), self.assertRaises(RuntimeError):
+    @patch.object(run.time, "sleep")
+    def test_wait_for_pipeline_before_uninstall(self, sleep):
+        self.aws.side_effect = [{"pipelineExecutionSummaries": [
+            {"pipelineExecutionId": "id", "status": status}]}
+            for status in ("Queued", "InProgress", "Stopping", "Failed")]
+        run.stop({"project": "test"})
+        self.assertEqual(sleep.call_args_list, [call(20)] * 3)
+        self.uninstall.assert_called_once()
+
+    @patch.object(run.time, "monotonic", side_effect=[0, 900])
+    def test_active_pipeline(self, clock):
+        self.aws.return_value = {"pipelineExecutionSummaries": [
+            {"pipelineExecutionId": "id", "status": "InProgress"}]}
+        with self.assertRaisesRegex(TimeoutError, "active/id"):
             run.stop({"project": "test"})
         self.uninstall.assert_not_called()
         self.cleanup.assert_not_called()
@@ -351,6 +361,30 @@ class NamespaceTests(unittest.TestCase):
         self.assertEqual([c.args[2:5] for c in command.call_args_list if c.args[1] == "uninstall"],
                          [("online-boutique-cartservice", "-n", "application"),
                           ("online-boutique-redis-cart", "-n", "redis-cart")])
+
+    pod = json.dumps({"items": [{"kind": "Pod", "metadata": {
+        "namespace": "application", "name": "redis-cart-123", "labels": {"app": "redis-cart"}}}]})
+
+    @patch.object(run.time, "sleep")
+    @patch.object(run, "run")
+    def test_cleanup_waits_without_repeating_uninstall(self, command, sleep):
+        release = '[{"name":"online-boutique-redis-cart","namespace":"application","status":"uninstalling"}]'
+        command.side_effect = [release, None, release, self.pod, "[]", self.pod, "[]", '{"items":[]}']
+        run.uninstall(self.config)
+        self.assertEqual(sleep.call_args_list, [call(5), call(5)])
+        self.assertEqual(sum(c.args[1] == "uninstall" for c in command.call_args_list), 1)
+
+    @patch.object(run.time, "monotonic", side_effect=[0, 300])
+    def test_cleanup_timeout_identifies_pod(self, clock):
+        with patch.object(run, "run", side_effect=["[]", "[]", self.pod]), self.assertRaisesRegex(
+                TimeoutError, "Pod application/redis-cart-123"):
+            run.uninstall(self.config)
+
+    def test_cleanup_api_failure_stops_immediately(self):
+        error = subprocess.CalledProcessError(1, "kubectl")
+        with patch.object(run, "run", side_effect=["[]", "[]", error]), self.assertRaises(
+                subprocess.CalledProcessError):
+            run.uninstall(self.config)
 
     @patch.object(run, "run")
     def test_foreign_namespace(self, command):

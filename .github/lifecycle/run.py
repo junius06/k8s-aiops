@@ -288,6 +288,32 @@ def start(config):
             summary.write(f"### Frontend\n\n[{url}]({url})\n")
 
 
+def wait_until_clear(description, pending, timeout, interval):
+    """Retry read-only checks. Never replay a deletion or suppress API failures."""
+    deadline = time.monotonic() + timeout
+    while True:
+        items = pending()
+        if not items:
+            return
+        remaining = deadline - time.monotonic()
+        detail = f"{description}: {', '.join(sorted(items))}"
+        if remaining <= 0:
+            raise TimeoutError(f"Stop blocked after {timeout}s by {detail}")
+        print(f"Waiting for {detail} ({remaining:.0f}s remaining)", flush=True)
+        time.sleep(min(interval, remaining))
+
+
+def active_executions(pipelines):
+    active = []
+    for pipeline in pipelines:
+        name = pipeline["name"]
+        executions = aws("codepipeline", "list-pipeline-executions", "--pipeline-name", name)
+        for execution in executions["pipelineExecutionSummaries"]:
+            if execution["status"] in ("InProgress", "Stopping", "Queued"):
+                active.append(f"{name}/{execution['pipelineExecutionId']} ({execution['status']})")
+    return active
+
+
 def uninstall(config):
     installed = releases(config)
     prefix = config["prefix"] + "-"
@@ -303,17 +329,24 @@ def uninstall(config):
         for namespace in (NAMESPACE, service, "default"):
             if (namespace, name) in installed:
                 run("helm", "uninstall", name, "-n", namespace, "--wait", "--timeout", "10m")
-    if releases(config):
-        raise RuntimeError("Helm releases remain")
-    objects = json.loads(run("kubectl", "get", "deployment,service,serviceaccount,pod",
-                             "--all-namespaces", "-o", "json", capture=True))
-    for obj in objects["items"]:
-        meta = obj["metadata"]
-        ns = meta["namespace"]
-        release = meta.get("annotations", {}).get("meta.helm.sh/release-name")
-        app = meta.get("labels", {}).get("app", "")
-        if (ns, release) in allowed or (ns, prefix + app) in allowed:
-            raise RuntimeError(f"Application resource remains: {ns}/{meta['name']}")
+
+    def remaining_apps():
+        current = releases(config)
+        if current.keys() - allowed:
+            raise RuntimeError("Unexpected Helm release or namespace under the configured prefix")
+        pending = [f"Helm {ns}/{name} ({status})" for (ns, name), status in current.items()]
+        objects = json.loads(run("kubectl", "get", "deployment,service,serviceaccount,pod",
+                                 "--all-namespaces", "-o", "json", capture=True))
+        for obj in objects["items"]:
+            meta = obj["metadata"]
+            ns = meta["namespace"]
+            release = meta.get("annotations", {}).get("meta.helm.sh/release-name")
+            app = meta.get("labels", {}).get("app", "")
+            if (ns, release) in allowed or (ns, prefix + app) in allowed:
+                pending.append(f"{obj['kind']} {ns}/{meta['name']}")
+        return pending
+
+    wait_until_clear("application cleanup", remaining_apps, timeout=300, interval=5)
 
 
 def managed(root):
@@ -438,11 +471,9 @@ def stop(config):
         cicd = outputs(CICD) if apps else {}
         if cicd.get("eks_deployment", {}).get("cluster", cluster) != cluster:
             raise RuntimeError("Mismatched EKS state")
-        for pipeline in attributes(apps, "aws_codepipeline"):
-            executions = aws("codepipeline", "list-pipeline-executions", "--pipeline-name", pipeline["name"])
-            if any(e["status"] in ("InProgress", "Stopping", "Queued")
-                   for e in executions["pipelineExecutionSummaries"]):
-                raise RuntimeError("Wait for the running deployment before stopping")
+        pipelines = list(attributes(apps, "aws_codepipeline"))
+        wait_until_clear("pipeline executions", lambda: active_executions(pipelines),
+                         timeout=900, interval=20)
         connect(cluster)
         before = load_balancers(cluster)
         uninstall(config)
