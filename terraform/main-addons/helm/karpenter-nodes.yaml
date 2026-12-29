@@ -61,7 +61,7 @@ helm_values:
           values:
             - "on-demand"
       limits:
-        cpu: "2"
+        cpu: "3" # msa service 배포 필요하므로..
       disruption:
         consolidationPolicy: WhenEmptyOrUnderutilized
         consolidateAfter: 1m
