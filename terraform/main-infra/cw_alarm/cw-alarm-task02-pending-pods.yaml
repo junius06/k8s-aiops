@@ -1,13 +1,13 @@
 ##################################
 # CloudWatch Alarm (TASK-02)
 # JMeter 부하 급증 및 KEDA · Karpenter 스케일링 한계 감지:
-# application 네임스페이스에 Pending 상태 파드가 2분 연속 1개 이상 누적될 때 발화
+# application 네임스페이스에 Pending 상태 파드가 1분 연속 1개 이상 누적될 때 발화
 ##################################
 cw_alarm_name                : "${env}-${project}-${region_name}-cwa-task02-pending-pods"
-cw_alarm_description         : "TASK-02: EKS application 네임스페이스 Pending 파드 누적(2분 연속 >= 1) - KEDA/Karpenter NodePool 한계 감지"
+cw_alarm_description         : "TASK-02: EKS application 네임스페이스 Pending 파드 누적(1분 연속 >= 1) - KEDA/Karpenter NodePool 한계 감지"
 cw_alarm_comparison_operator : "GreaterThanOrEqualToThreshold"
-cw_alarm_evaluation_periods  : 2
-cw_alarm_datapoints_to_alarm : 2
+cw_alarm_evaluation_periods  : 1
+cw_alarm_datapoints_to_alarm : 1
 cw_alarm_threshold           : 1
 cw_alarm_treat_missing_data  : "notBreaching"
 cw_alarm_actions_enabled     : true

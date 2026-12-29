@@ -45,9 +45,18 @@ helm_values:
     frontend-keda-scaler:
       namespace: application
       targetDeployment: frontend
+      pollingInterval: 15
       minReplicaCount: 1
       maxReplicaCount: 10
-      triggers: *sensitive
+      triggers:
+        - type: cpu
+          metricType: Utilization
+          metadata:
+            value: "30"
+        - type: memory
+          metricType: AverageValue
+          metadata:
+            value: "300Mi"
 
     cartservice-keda-scaler:
       namespace: application
