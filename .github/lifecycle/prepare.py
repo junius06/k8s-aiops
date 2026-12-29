@@ -71,8 +71,6 @@ def prepare(work, operation):
     version = eks["eks_cluster_version"]
     template, = eks["eks_launch_template"]
     group, = eks["eks_node_group"]
-    group["eks_node_group_scaling"].update(desired_size="2", max_size="2")
-    template["eks_launch_template_instance_type"] = "t4g.large"
     if operation == "start":
         ami = aws("ssm", "get-parameter", "--name",
                   f"/aws/service/eks/optimized-ami/{version}/amazon-linux-2023/arm64/standard/recommended/image_id",
