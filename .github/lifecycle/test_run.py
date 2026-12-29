@@ -53,25 +53,32 @@ class PreparationTests(unittest.TestCase):
           case "$1" in
             build) test "$2" = --file && cat "$3" ;;
             image) echo arm64 ;;
+            run) echo "$*" >&2 ;;
             *) exit 1 ;;
           esac
         }
         CODEBUILD_SRC_DIR=$PWD
         """
-        for service in ("loadgenerator", "shoppingassistantservice"):
+        for service in ("loadgenerator", "shoppingassistantservice", "emailservice", "recommendationservice"):
             source = Path("src") / service
             original = (source / "Dockerfile").read_text()
-            expected = original
-            if service == "loadgenerator":
-                expected = original.replace("FROM python:", "FROM public.ecr.aws/docker/library/python:")
-                self.assertNotEqual(original, expected)
+            expected = original.replace("FROM python:", "FROM public.ecr.aws/docker/library/python:")
+            self.assertNotEqual(original, expected)
             env = dict(os.environ, SOURCE_DIR=source.as_posix(), SERVICE_NAME=service,
                        TARGET_ARCH="arm64", CODEBUILD_BUILD_NUMBER="1",
                        RELEASE_VERSION="", ECR_REPOSITORY_URI="")
             result = subprocess.run(["bash", "-c", stub + script], env=env,
-                                    text=True, stdout=subprocess.PIPE, check=True)
+                                    text=True, capture_output=True, check=True)
+            self.assertIn(f"{service}:1 -m pip check", result.stderr)
+            self.assertIn(f"{service}:1 - {service}", result.stderr)
             self.assertEqual(result.stdout, expected)
             self.assertEqual((source / "Dockerfile").read_text(), original)
+
+        # A failed smoke test must stop the build before registry authentication.
+        failing = stub.replace('echo "$*" >&2', 'if [ "$3" = -i ]; then return 42; fi')
+        env["ECR_REPOSITORY_URI"] = "test.invalid/repo"
+        result = subprocess.run(["bash", "-c", failing + script], env=env, capture_output=True)
+        self.assertEqual(result.returncode, 42)
 
     @patch("builtins.print")
     @patch.object(run, "aws")

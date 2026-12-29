@@ -16,10 +16,13 @@ phases:
         # Python base image and keep its immutable digest across registries.
         dockerfile="$context/Dockerfile"
         digest=sha256:93eab76ffab2e66f6de1d23462282416ab6f0d99938f18d5f2d2ba4fc3845b23
-        if grep -Fq "FROM python:3.15.3-alpine@$digest " "$dockerfile"; then
+        base="3.15.3-alpine@$digest"
+        slim="3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d"
+        if grep -Fq "FROM python:$slim " "$dockerfile"; then base="$slim"; fi
+        if grep -Fq "FROM python:$base " "$dockerfile"; then
           mirrored=$(mktemp)
           trap 'rm -f "$mirrored"' EXIT
-          sed "s|^FROM python:3[.]15[.]3-alpine@$digest |FROM public.ecr.aws/docker/library/python:3.15.3-alpine@$digest |" "$dockerfile" > "$mirrored"
+          sed "s|^FROM python:$base |FROM public.ecr.aws/docker/library/python:$base |" "$dockerfile" > "$mirrored"
           dockerfile="$mirrored"
         fi
         arch="${TARGET_ARCH:-$(docker version --format '{{.Server.Arch}}')}"
@@ -28,6 +31,17 @@ phases:
           --build-arg BUILDPLATFORM="linux/$arch" --build-arg TARGETPLATFORM="linux/$arch" \
           --build-arg TARGETARCH="$arch" --tag "$image" "$context"
         test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
+        case "$SERVICE_NAME" in
+          emailservice|recommendationservice|shoppingassistantservice|loadgenerator)
+            if [ ! -s "$CODEBUILD_SRC_DIR/src/python_smoke.py" ]; then
+              echo "Missing src/python_smoke.py in source revision. Select a release with the ADOT compatibility fixes." >&2
+              exit 1
+            fi
+            docker run --rm --network none --entrypoint python "$image" -m pip check
+            docker run --rm -i --network none --entrypoint python "$image" - "$SERVICE_NAME" \
+              < "$CODEBUILD_SRC_DIR/src/python_smoke.py"
+            ;;
+        esac
         if [ -n "${ECR_REPOSITORY_URI:-}" ]; then
           registry="${ECR_REPOSITORY_URI%%/*}"
           aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$registry"

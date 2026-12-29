@@ -117,8 +117,7 @@ if __name__ == '__main__':
           )
         )
       )
-    grpc_server_instrumentor = GrpcInstrumentorServer()
-    grpc_server_instrumentor.instrument()
+      GrpcInstrumentorServer().instrument()
 
   except KeyError:
       logger.info("Tracing disabled.")
