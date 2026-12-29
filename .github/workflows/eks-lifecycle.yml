@@ -120,6 +120,67 @@ jobs:
           echo "KUBECONFIG=$RUNNER_TEMP/eks-config" >> "$GITHUB_ENV"
           python3 .github/lifecycle/prepare.py
 
-      # start 또는 stop 작업을 정해진 Terraform 순서로 실행합니다.
-      - name: Run ordered lifecycle
+      - name: Run ordered lifecycle (stop)
+        if: inputs.operation == 'stop'
         run: python3 .github/lifecycle/run.py
+
+      - name: Run ordered lifecycle (start)
+        if: inputs.operation == 'start'
+        run: |
+          python3 -u - <<'PY'
+          import json
+          import sys
+          import time
+          import traceback
+
+          sys.path.insert(0, ".github/lifecycle")
+          import run
+
+          apply_addons = run.apply_addons
+
+          def ordered_addons(*targets):
+              # 첫 적용에서만 같은 tier에 속한 KEDA보다 ALB 웹훅을 먼저 준비합니다.
+              if "-target=module.helm_tier3_controllers" in targets:
+                  print("Preparing AWS Load Balancer Controller before KEDA")
+                  apply_addons('-target=module.helm_tier3_controllers["aws-load-balancer-controller"]')
+                  ns = "aws-load-balancer"
+                  run.run("kubectl", "-n", ns, "rollout", "status",
+                          "deployment/aws-load-balancer-controller", "--timeout=5m")
+                  deadline = time.monotonic() + 180
+                  while True:
+                      data = run.run("kubectl", "-n", ns, "get", "endpointslices.discovery.k8s.io",
+                                     "-l", "kubernetes.io/service-name=aws-load-balancer-webhook-service",
+                                     "--request-timeout=10s", "-o", "json", capture=True)
+                      if any(ep.get("conditions", {}).get("ready") is True
+                             for item in json.loads(data)["items"] for ep in item.get("endpoints", [])):
+                          break
+                      if time.monotonic() >= deadline:
+                          print("::error::No ready AWS Load Balancer webhook endpoint after 180s")
+                          raise SystemExit(1)
+                      time.sleep(5)
+              apply_addons(*targets)
+
+          run.apply_addons = ordered_addons
+          try:
+              for root in run.ROOTS:
+                  run.init(root)
+              run.start(json.loads((run.WORK / "config.json").read_text()))
+          except Exception as error:
+              # 공개 오류 주석에는 명령 인수나 AWS 응답을 포함하지 않습니다.
+              frames = traceback.extract_tb(error.__traceback__)
+              stages = [f.name for f in frames if f.filename == run.__file__ or f.name == "ordered_addons"]
+              print(f"::error::start failed in {' / '.join(stages)} ({type(error).__name__})")
+              raise
+          PY
+
+      - name: Inspect scheduling after a failed start
+        if: failure() && inputs.operation == 'start'
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          [[ -s "${KUBECONFIG:-}" ]] || exit 0
+          kubectl --request-timeout=10s get nodepools.karpenter.sh || true
+          kubectl --request-timeout=10s get nodeclaims.karpenter.sh || true
+          kubectl --request-timeout=10s get pods -A --field-selector=status.phase=Pending || true
+          kubectl --request-timeout=10s get events -A --field-selector=reason=FailedScheduling \
+            -o custom-columns='NAMESPACE:.metadata.namespace,POD:.involvedObject.name,REASON:.reason,COUNT:.count' || true
