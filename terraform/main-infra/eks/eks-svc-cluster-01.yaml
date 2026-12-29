@@ -60,7 +60,34 @@ eks_cluster_addon: # default addon : coredns/kube-proxy/vpc-cni 우선 생성 �
   - name: "amazon-cloudwatch-observability"
     version: "v8.0.1-eksbuild.1"
     role_arn: ""
-    configuration_values: "{\"tolerations\":[{\"operator\":\"Exists\"}]}"
+    configuration_values: | # "{\"tolerations\":[{\"operator\":\"Exists\"}]}"
+      {
+        "tolerations": [
+          {"operator": "Exists"}
+        ],
+        "manager": {
+          "tolerations": [
+            {"key": "role", "operator": "Equal", "value": "karpenter", "effect": "NoSchedule"}
+          ]
+        },
+        "agent": {
+          "tolerations": [
+            {"operator": "Exists"}
+          ]
+        },
+        "containerLogs": {
+          "fluentBit": {
+            "tolerations": [
+              {"operator": "Exists"}
+            ]
+          }
+        },
+        "kubeStateMetrics": {
+          "tolerations": [
+            {"key": "role", "operator": "Equal", "value": "karpenter", "effect": "NoSchedule"}
+          ]
+        }
+      }
     configuration_conflicts_method: "NONE"
 ##################################
 # EKS Node Group
