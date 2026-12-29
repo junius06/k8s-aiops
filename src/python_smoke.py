@@ -7,6 +7,12 @@ def check_grpc(script):
     import subprocess
     import time
 
+    from importlib.util import find_spec
+
+    # Check the bare image before EKS injects the ADOT Python distribution.
+    if find_spec("opentelemetry") is not None:
+        raise RuntimeError("Remove bundled OpenTelemetry packages to avoid mixing them with ADOT")
+
     import grpc
     from google import protobuf
     from grpc_health.v1 import health_pb2, health_pb2_grpc
@@ -14,7 +20,7 @@ def check_grpc(script):
     # Match the runtime on the injected ADOT Python v0.22.0 path in EKS.
     if protobuf.__version__ != "6.33.5":
         raise RuntimeError(f"Revalidate ADOT compatibility for protobuf {protobuf.__version__}")
-    env = dict(os.environ, PORT="8080", ENABLE_TRACING="0",
+    env = dict(os.environ, PORT="8080",
                PRODUCT_CATALOG_SERVICE_ADDR="127.0.0.1:3550", SES_FROM_ADDRESS="")
     server = subprocess.Popen([sys.executable, script], env=env)
     try:
