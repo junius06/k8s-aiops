@@ -99,6 +99,15 @@ def report_pipeline_failure(pipeline, execution):
                           f"{child.get('logs', {}).get('deepLink', '')}", flush=True)
 
 
+def pipeline_status(pipeline, execution):
+    # Capture stderr only for this lookup so release can identify the AWS error code.
+    result = subprocess.run(
+        ["aws", "codepipeline", "get-pipeline-execution", "--pipeline-name", pipeline,
+         "--pipeline-execution-id", execution, "--output", "json"],
+        check=True, text=True, capture_output=True)
+    return json.loads(result.stdout)["pipelineExecution"]["status"]
+
+
 def release(pipeline):
     tags = run("git", "tag", "--merged", "HEAD", "--sort=-version:refname", capture=True)
     version = next((v for v in tags.splitlines() if re.fullmatch(
@@ -112,9 +121,23 @@ def release(pipeline):
                     f"name=ReleaseCommit,value={commit}")["pipelineExecutionId"]
     print(f"{pipeline} {version} {commit} execution={execution}", flush=True)
     deadline = time.monotonic() + 150 * 60
+    # The new execution can briefly be invisible to GetPipelineExecution.
+    retry_delays = iter((2, 4, 8, 16, 30, 30))
+    time.sleep(5)
     while time.monotonic() < deadline:
-        status = aws("codepipeline", "get-pipeline-execution", "--pipeline-name", pipeline,
-                     "--pipeline-execution-id", execution)["pipelineExecution"]["status"]
+        try:
+            status = pipeline_status(pipeline, execution)
+        except subprocess.CalledProcessError as error:
+            delay = next(retry_delays, None)
+            if delay is None or "(PipelineExecutionNotFoundException)" not in (error.stderr or ""):
+                if error.stderr:
+                    print(error.stderr, flush=True)
+                raise
+            print(f"Execution {execution} not visible yet. Retrying in {delay}s", flush=True)
+            time.sleep(delay)
+            continue
+        # After the first successful lookup, a missing execution is unexpected.
+        retry_delays = iter(())
         if status == "Succeeded":
             return
         if status not in ("InProgress", "Stopping", "Queued"):

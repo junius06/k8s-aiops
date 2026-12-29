@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 os.environ.setdefault("WORK", "/tmp/unused")
 import run
@@ -35,15 +35,47 @@ class PreparationTests(unittest.TestCase):
             run.release("pipeline")
         command.assert_called_once()
 
+    @patch.object(run.time, "sleep")
+    @patch.object(run, "pipeline_status")
     @patch.object(run, "aws")
     @patch.object(run, "run", side_effect=["0.2.0\n0.1.0", "a" * 40])
-    def test_aws_release_uses_one_revision(self, command, aws):
-        aws.side_effect = [{"pipelineExecutionId": "id"}, {"pipelineExecution": {"status": "Succeeded"}}]
+    def test_aws_release_uses_one_revision(self, command, aws, status, sleep):
+        aws.return_value = {"pipelineExecutionId": "id"}
+        missing = subprocess.CalledProcessError(254, "aws", stderr="(PipelineExecutionNotFoundException)")
+        status.side_effect = [missing, missing, "InProgress", "Succeeded"]
         run.release("pipeline")
+        aws.assert_called_once()
+        self.assertEqual(status.call_args_list, [call("pipeline", "id")] * 4)
+        self.assertEqual(sleep.call_args_list, [call(5), call(2), call(4), call(20)])
         args = aws.call_args_list[0].args
         self.assertIn("actionName=Source,revisionType=COMMIT_ID,revisionValue=" + "a" * 40, args)
         self.assertIn("name=ReleaseCommit,value=" + "a" * 40, args)
         self.assertIn("name=ReleaseVersion,value=0.2.0", args)
+
+    def test_release_lookup_errors_are_bounded(self):
+        missing = "(PipelineExecutionNotFoundException)"
+        for code, delays in [(missing, [5, 2, 4, 8, 16, 30, 30]), ("(AccessDeniedException)", [5])]:
+            error = subprocess.CalledProcessError(254, "aws", stderr=code)
+            with self.subTest(code=code), patch.object(run, "run", side_effect=["0.2.1", "a"*40]), \
+                    patch.object(run, "aws", return_value={"pipelineExecutionId": "id"}) as start, \
+                    patch.object(run.time, "sleep") as sleep, \
+                    patch.object(subprocess, "run", side_effect=error) as lookup:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    run.release("pipeline")
+                start.assert_called_once()
+                self.assertTrue(lookup.call_args.kwargs["capture_output"])
+                self.assertEqual(lookup.call_count, len(delays))
+                self.assertEqual(sleep.call_args_list, [call(d) for d in delays])
+
+    @patch.object(run.time, "sleep")
+    @patch.object(run, "run", side_effect=["0.2.1", "a" * 40])
+    @patch.object(run, "aws", return_value={"pipelineExecutionId": "id"})
+    @patch.object(run, "pipeline_status", side_effect=["InProgress", subprocess.CalledProcessError(
+        254, "aws", stderr="(PipelineExecutionNotFoundException)")])
+    def test_missing_after_first_lookup_is_fatal(self, status, start, command, sleep):
+        with self.assertRaises(subprocess.CalledProcessError):
+            run.release("pipeline")
+        self.assertEqual(sleep.call_args_list, [call(5), call(20)])
 
     def test_release_dockerfile_mirror(self):
         spec = prepare.read(Path("terraform/main-cicd/codebuild/buildspec/docker-build.yaml"))
