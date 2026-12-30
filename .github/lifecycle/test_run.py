@@ -160,6 +160,25 @@ class PreparationTests(unittest.TestCase):
                 self.assertEqual(cicd_vars["artifact_bucket_name"], "k8s-aiops-artifacts")
 
     @patch.object(run, "aws")
+    def test_stale_subnet_tag_does_not_block_stop(self, aws):
+        arn = f"arn:aws:ec2:{run.REGION}:123456789012:subnet/subnet-123"
+        aws.side_effect = [{"ResourceTagMappingList": [{"ResourceARN": arn}]}, {"Subnets": []}]
+        run.audit("test")
+        aws.assert_called_with("ec2", "describe-subnets", "--filters", "Name=subnet-id,Values=subnet-123")
+
+    @patch.object(run.time, "sleep")
+    @patch.object(run, "aws")
+    def test_live_subnet_blocks_stop_and_lookup_failure_propagates(self, aws, sleep):
+        arn = f"arn:aws:ec2:{run.REGION}:123456789012:subnet/subnet-123"
+        tags = {"ResourceTagMappingList": [{"ResourceARN": arn}]}
+        aws.side_effect = [tags, {"Subnets": [{"SubnetId": "subnet-123"}]}] * 13
+        with self.assertRaisesRegex(RuntimeError, "Tagged AWS resources remain"):
+            run.audit("test")
+        aws.side_effect = [tags, subprocess.CalledProcessError(254, "aws")]
+        with self.assertRaises(subprocess.CalledProcessError):
+            run.audit("test")
+
+    @patch.object(run, "aws")
     def test_security_group_rule_audit(self, aws):
         arn = "arn:aws:ec2:ap-northeast-2:123456789012:security-group-rule/sgr-123"
         aws.side_effect = [

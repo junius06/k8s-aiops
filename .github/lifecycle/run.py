@@ -404,10 +404,13 @@ def still_present(arn):
         return arn in frontend_tls.inventory()
     # Tagging can lag EC2 deletion. Filter by ID so a missing resource returns
     # an empty list, while API and permission errors still fail the audit.
-    match = re.fullmatch(r"arn:aws:ec2:[^:]+:\d+:(instance|volume|security-group-rule)/([\w-]+)", arn)
+    match = re.fullmatch(r"arn:aws:ec2:[^:]+:\d+:(instance|volume|security-group-rule|subnet)/([\w-]+)", arn)
     if not match:
         return True
     kind, identifier = match.groups()
+    if kind == "subnet":
+        result = aws("ec2", "describe-subnets", "--filters", f"Name=subnet-id,Values={identifier}")
+        return bool(result["Subnets"])
     if kind == "security-group-rule":
         result = aws("ec2", "describe-security-group-rules", "--filters",
                      f"Name=security-group-rule-id,Values={identifier}")
