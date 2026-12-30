@@ -12,7 +12,7 @@ lambda_function_tags:
   Component : "slack-notifier"
 
 lambda_function_env_var:
-  SLACK_WEBHOOK_URL : "" # GitHub Push Protection 방지: 커밋 시 비워두고 로컬/Secrets에서 주입
+  SLACK_WEBHOOK_URL : "" # secret.local.auto.tfvars 또는 TF_VAR_slack_webhook_url로 자동 주입
 
 lambda_function_log_format : "Text"
 lambda_function_log_group  : "/aws/lambda/${env}-${project}-${region_name}-lambda-slack-notifier"

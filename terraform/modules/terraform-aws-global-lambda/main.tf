@@ -65,7 +65,7 @@ resource "aws_lambda_function" "this" {
   source_code_hash = data.archive_file.this[each.key].output_base64sha256
 
   environment {
-    variables = each.value.lambda_function_env_var
+    variables = merge(each.value.lambda_function_env_var, var.sensitive_env_vars)
   }
 
   logging_config {

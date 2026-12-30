@@ -1,6 +1,7 @@
 .terraform/
 *.tfstate
 *.tfstate.*
+*.local.auto.tfvars
 !*.tfvars.example
 .terraform.lock.hcl
 crash.log
