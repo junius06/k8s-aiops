@@ -192,6 +192,30 @@ class PreparationTests(unittest.TestCase):
                 cicd_vars = json.loads((work / "main-cicd/terraform.tfvars.json").read_text())
                 self.assertEqual(cicd_vars["artifact_bucket_name"], "k8s-aiops-artifacts")
 
+    def test_preview_is_default_and_invalid_mode_is_rejected(self):
+        workflow = prepare.read(Path(".github/workflows/stop.yml"))
+        self.assertIs(workflow[True]["workflow_dispatch"]["inputs"]["dry_run"]["default"], True)
+        with patch.dict(os.environ, OPERATION="stop", ROOT_MODULE="all"), patch.object(
+                run, "init"), patch.object(run, "stop") as stop, patch.object(Path, "read_text", return_value="{}"):
+            os.environ.pop("STOP_DRY_RUN", None)
+            run.main()
+            stop.assert_called_once_with({}, "all", dry_run=True)
+            os.environ["STOP_DRY_RUN"] = "yes"
+            with self.assertRaises(ValueError):
+                run.main()
+            stop.assert_called_once()
+
+    @patch.object(run, "connect")
+    @patch.object(run, "run")
+    def test_chart_ownership_uses_namespace_and_release(self, command, connect):
+        command.return_value = json.dumps([{"namespace": "keda", "name": "keda"},
+                                           {"namespace": "other", "name": "external"}])
+        state = [{"type": "helm_release", "instances": [
+            {"attributes": {"namespace": "keda", "name": "keda"}}]}]
+        with patch.object(run, "ADDONS", Path("terraform/main-addons")):
+            self.assertEqual(run.unmanaged_addons("test", state), [])
+            self.assertEqual(run.unmanaged_addons("test", []), ["keda/keda"])
+
     @patch.object(run, "aws")
     def test_stale_subnet_tag_does_not_block_stop(self, aws):
         arn = f"arn:aws:ec2:{run.REGION}:123456789012:subnet/subnet-123"
@@ -242,17 +266,19 @@ class LifecycleTests(unittest.TestCase):
         self.outputs = stack.enter_context(patch.object(run, "outputs", return_value={}))
         stack.enter_context(patch.object(run, "connect"))
         stack.enter_context(patch.object(run, "prepare_alb_webhook"))
+        self.missing = stack.enter_context(patch.object(run, "unmanaged_addons", return_value=[]))
         self.uninstall = stack.enter_context(patch.object(run, "uninstall"))
         stack.enter_context(patch.object(run, "load_balancers", return_value=[]))
         self.audit = stack.enter_context(patch.object(run, "audit"))
         self.cleanup = stack.enter_context(patch.object(run.frontend_tls, "cleanup"))
         stack.enter_context(patch.object(run, "adopt_https_rule"))
         self.tls = stack.enter_context(patch.object(run.frontend_tls, "enable", return_value=("arn:test", "pem")))
+        self.addons = [{"type": "helm_release", "instances": [{"attributes": {"name": "keda", "namespace": "keda"}}]}]
         self.infra = [{"type": "aws_eks_cluster", "instances": [{"attributes": {"name": "test"}}]}]
         self.apps = [{"type": "aws_codepipeline", "instances": [{"attributes": {"name": "active"}}]}]
-        self.aws = stack.enter_context(patch.object(run, "aws", return_value={"pipelineExecutionSummaries": []}))
+        self.aws = stack.enter_context(patch.object(run, "aws", return_value={"pipelineExecutionSummaries": [], "clusters": ["test"]}))
         self.managed = stack.enter_context(patch.object(run, "managed", side_effect=[
-            self.infra, [{}], self.apps, [], [], [], [], [], [],
+            self.infra, self.addons, self.apps, [], [], [], [], [], [],
         ]))
 
     @patch.object(run.subprocess, "run")
@@ -320,7 +346,7 @@ class LifecycleTests(unittest.TestCase):
                                                    "Versions": [{"Key": "k", "VersionId": "2"}]}]
         with patch.object(run, "run", return_value="") as command, patch.object(
                 run, "load_balancers", side_effect=[["arn"], []]):
-            run.stop({"project": "test"})
+            run.stop({"project": "test", "cluster": "test"})
         self.assertEqual([c.args[2] for c in command.call_args_list], ["wait", "delete-objects"])
         self.assertIn('"VersionId": "2"', command.call_args.args[-3])
         self.assertIn('"VersionId": "1"', command.call_args.args[-3])
@@ -361,7 +387,7 @@ class LifecycleTests(unittest.TestCase):
     @patch.object(run, "dependent_state_exists", return_value=False)
     @patch.object(run, "releases", return_value={})
     def test_single_stops_are_scoped(self, releases, dependent):
-        for root, state in zip(run.ROOTS, (self.infra, [{}], self.apps)):
+        for root, state in zip(run.ROOTS, (self.infra, self.addons, self.apps)):
             self.managed.side_effect = [state, [], []]
             self.tf.reset_mock()
             run.stop({"cluster": "test"}, root.name)
@@ -374,7 +400,7 @@ class LifecycleTests(unittest.TestCase):
     def test_infra_stop_preserves_dependents(self):
         with patch.object(run, "dependent_state_exists", return_value=True), self.assertRaisesRegex(
                 RuntimeError, "main-cicd"):
-            run.stop({}, "main-infra")
+            run.stop({"cluster": "test"}, "main-infra")
         self.tf.assert_not_called()
 
     def test_addons_stop_preserves_application(self):
@@ -385,8 +411,8 @@ class LifecycleTests(unittest.TestCase):
         self.uninstall.assert_not_called()
 
     def test_order(self):
-        run.stop({"project": "test"})
-        self.cleanup.assert_called_once_with({"project": "test"}, self.aws)
+        run.stop({"project": "test", "cluster": "test"})
+        self.cleanup.assert_called_once_with({"project": "test", "cluster": "test"}, self.aws)
         self.audit.assert_called_once_with("test")
         self.assertEqual([c.args[:3] for c in self.tf.call_args_list],
                          [(root, "destroy", "-auto-approve") for root in reversed(run.ROOTS)])
@@ -394,19 +420,19 @@ class LifecycleTests(unittest.TestCase):
     def test_application_failure(self):
         self.uninstall.side_effect = RuntimeError
         with self.assertRaises(RuntimeError):
-            run.stop({"project": "test"})
+            run.stop({"project": "test", "cluster": "test"})
         self.tf.assert_not_called()
 
     def test_destroy_failure(self):
         self.tf.side_effect = RuntimeError
         with self.assertRaises(RuntimeError):
-            run.stop({"project": "test"})
+            run.stop({"project": "test", "cluster": "test"})
         self.assertEqual(self.tf.call_count, 1)
 
     def test_incomplete_cleanup(self):
-        self.managed.side_effect = [self.infra, [{}], self.apps, [{"type": "repo", "name": "app"}]]
+        self.managed.side_effect = [self.infra, self.addons, self.apps, [{"type": "repo", "name": "app"}]]
         with self.assertRaises(RuntimeError):
-            run.stop({"project": "test"})
+            run.stop({"project": "test", "cluster": "test"})
         self.assertEqual(self.tf.call_count, 1)
 
     @patch.object(run.time, "sleep")
@@ -414,7 +440,7 @@ class LifecycleTests(unittest.TestCase):
         self.aws.side_effect = [{"pipelineExecutionSummaries": [
             {"pipelineExecutionId": "id", "status": status}]}
             for status in ("Queued", "InProgress", "Stopping", "Failed")]
-        run.stop({"project": "test"})
+        run.stop({"project": "test", "cluster": "test"})
         self.assertEqual(sleep.call_args_list, [call(20)] * 3)
         self.uninstall.assert_called_once()
 
@@ -423,14 +449,51 @@ class LifecycleTests(unittest.TestCase):
         self.aws.return_value = {"pipelineExecutionSummaries": [
             {"pipelineExecutionId": "id", "status": "InProgress"}]}
         with self.assertRaisesRegex(TimeoutError, "active/id"):
-            run.stop({"project": "test"})
+            run.stop({"project": "test", "cluster": "test"})
         self.uninstall.assert_not_called()
         self.cleanup.assert_not_called()
         self.tf.assert_not_called()
 
+    def test_missing_state_blocks_before_mutation(self):
+        self.managed.side_effect = [[], [], self.apps]
+        self.missing.return_value = ["keda/keda"]
+        with self.assertRaisesRegex(RuntimeError, "main-infra.*main-addons"):
+            run.stop({"cluster": "test"})
+        self.uninstall.assert_not_called()
+        self.cleanup.assert_not_called()
+        self.tf.assert_not_called()
+
+    def test_missing_addons_blocks_empty_root(self):
+        self.managed.side_effect = [[]]
+        self.missing.return_value = ["keda/keda"]
+        with self.assertRaisesRegex(RuntimeError, "main-addons"):
+            run.stop({"cluster": "test"}, "main-addons")
+        self.tf.assert_not_called()
+
+    @patch.object(run, "releases", return_value={})
+    def test_preview_only_plans(self, releases):
+        self.tf.return_value = '{"type":"change_summary","changes":{"remove":1}}'
+        run.stop({"cluster": "test"}, dry_run=True)
+        self.assertEqual([c.args[0] for c in self.tf.call_args_list], list(reversed(run.ROOTS)))
+        for invocation in self.tf.call_args_list:
+            self.assertEqual(invocation.args[1:4], ("plan", "-destroy", "-lock=false"))
+        self.cleanup.assert_not_called()
+        self.uninstall.assert_not_called()
+        self.audit.assert_not_called()
+        self.assertEqual(self.aws.call_count, 1)
+
+    def test_failed_preview_never_falls_through_to_destroy(self):
+        self.tf.side_effect = subprocess.CalledProcessError(1, "terraform")
+        with self.assertRaisesRegex(RuntimeError, "Destroy plan failed"):
+            run.stop({"cluster": "test"}, dry_run=True)
+        self.assertTrue(all(c.args[1] == "plan" for c in self.tf.call_args_list))
+        self.uninstall.assert_not_called()
+        self.cleanup.assert_not_called()
+
     def test_retry_stop_without_state(self):
+        self.aws.return_value = {"clusters": []}
         self.managed.side_effect = [[], [], [], [], [], []]
-        run.stop({"project": "test"})
+        run.stop({"project": "test", "cluster": "test"})
         self.cleanup.assert_called_once()
         self.tf.assert_not_called()
 

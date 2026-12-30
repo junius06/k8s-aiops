@@ -51,23 +51,14 @@ resource "aws_codebuild_project" "this" {
   # 프로젝트 자체의 생성 시점에만 실행한다. 기존 프로젝트에 옵션을 추가해도 실행하지 않는다.
   provisioner "local-exec" {
     when = create
+    # Disabled projects need neither Python nor POSIX shell syntax.
+    interpreter = local.p.auto_build.on_create ? [startswith(abspath(path.root), "/") ? "python3" : "python", "-I"] : []
+    command     = local.p.auto_build.on_create ? "${path.module}/start_build.py" : "echo Initial CodeBuild build disabled"
     environment = {
-      START_ON_CREATE = tostring(local.p.auto_build.on_create)
       PROJECT_NAME    = self.name
       PROJECT_REGION  = split(":", self.arn)[3]
       PROJECT_ACCOUNT = split(":", self.arn)[4]
     }
-    command = <<-SH
-      set -eu
-      if [ "$START_ON_CREATE" = true ]; then
-        account=$(aws sts get-caller-identity --region "$PROJECT_REGION" --query Account --output text)
-        if [ "$account" != "$PROJECT_ACCOUNT" ]; then
-          echo "AWS CLI account does not match the CodeBuild project account" >&2
-          exit 1
-        fi
-        aws codebuild start-build --region "$PROJECT_REGION" --project-name "$PROJECT_NAME" --query build.id --output text
-      fi
-    SH
   }
 
   lifecycle {

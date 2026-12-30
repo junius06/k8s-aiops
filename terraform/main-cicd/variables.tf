@@ -81,3 +81,10 @@ variable "artifact_bucket_name" {
   type    = string
   default = null
 }
+
+variable "start_initial_release" {
+  description = "로컬 apply에서 pipeline.yaml에 지정한 초기 릴리스를 요청할지 여부"
+  type        = bool
+  default     = false
+  nullable    = false
+}

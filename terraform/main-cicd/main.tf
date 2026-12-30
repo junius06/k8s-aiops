@@ -139,10 +139,9 @@ module "codepipeline" {
   deploy_group_name    = module.eks_release[0].group
 }
 
-# 서비스 프로젝트가 이미 존재하더라도 최초 전체 적용에서 한 번 실행한다.
-# 설정 수정이나 파이프라인 재구성 시 과거 릴리스를 다시 배포하지 않는다.
+# 로컬에서 명시적으로 요청할 때만 고정된 릴리스를 시작한다. Actions는 별도로 실행한다.
 resource "terraform_data" "initial_release" {
-  for_each = { for k, p in local.codepipelines : k => p if try(p.initial_release.enabled, false) }
+  for_each = { for k, p in local.codepipelines : k => p if var.start_initial_release && try(p.initial_release.enabled, false) }
 
   depends_on = [kubernetes_cluster_role_binding_v1.namespace_creator, kubernetes_role_binding_v1.frontend_binding, module.release_trigger, module.eks_release, module.artifact_store, module.codebuild]
 
@@ -163,7 +162,8 @@ resource "terraform_data" "initial_release" {
       RELEASE_VERSION  = each.value.initial_release.version
       RELEASE_COMMIT   = each.value.initial_release.commit
     }
-    command = file("${path.module}/codepipeline/start-release.sh")
+    interpreter = [startswith(abspath(path.root), "/") ? "python3" : "python", "-I"]
+    command     = "${path.module}/codepipeline/start_release.py"
   }
 }
 

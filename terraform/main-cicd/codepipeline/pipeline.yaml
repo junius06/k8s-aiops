@@ -3,8 +3,8 @@ project_name: "${env}-${project}-release"
 # 최초 실행도 동일한 AWS 릴리스의 앱과 Helm 차트를 사용합니다.
 initial_release:
   enabled: true
-  version: "0.2.0"
-  commit: "2fe8cb6d51ef4209a5ff2114a6a69d38a91ceb25"
+  version: "0.2.2"
+  commit: "3b49ebe523861ce95ef3a89b9f2a67349ce94c20"
 source:
   service: frontend # GitHub 연결과 저장소를 가져올 프로젝트
   # 첫 실행 이후에는 태그 전용 웹훅이 파이프라인을 시작합니다.

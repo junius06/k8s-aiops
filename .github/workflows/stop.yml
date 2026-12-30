@@ -1,5 +1,5 @@
 name: stop
-run-name: stop · ${{ inputs.root_module }}
+run-name: stop · ${{ inputs.root_module }} · ${{ inputs.dry_run && 'preview' || 'destroy' }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +13,11 @@ on:
           - main-infra
           - main-addons
           - main-cicd
+      dry_run:
+        description: "모의 실행 (체크 해제 시 실제 삭제)"
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ jobs:
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: '0'
       OPERATION: stop
+      STOP_DRY_RUN: ${{ inputs.dry_run }}
     steps:
       # 저장소 파일과 Git 태그를 가져와 배포 대상 소스를 준비합니다.
       - uses: actions/checkout@v4

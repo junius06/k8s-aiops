@@ -1,5 +1,7 @@
 #!/bin/bash
 
+rm -rf ~/.kube
+
 CLUSTER_NAME="dev-aiops-seoul-eks-svc-cluster-01"
 REGION="ap-northeast-2"
 ACCOUNT_ID="181438959968"
