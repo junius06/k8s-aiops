@@ -1,0 +1,29 @@
+ec2_name: "${env}-${project}-${region_name}-ec2-crew-01a"
+ec2_vpc: "${env}-${project}-${region_name}-vpc"
+ec2_iam_profile: "${env}-${project}-${region_name}-role-crew"
+# Canonical Ubuntu 24.04 LTS amd64, ap-northeast-2, 20261229
+ec2_ami: "ami-0989d715481214803"
+ec2_instance_type: "t3.medium"
+ec2_keypair: ""
+ec2_root_eni:
+  ec2_root_eni_subnet: "${env}-${project}-${region_name}-sbn-crew-pub-a"
+  ec2_root_eni_attach_eip: "true"
+  ec2_root_eni_ip: "10.100.0.10"
+  ec2_root_eni_sg: ["${env}-${project}-${region_name}-sg-crew"]
+  ec2_root_eni_source_dest_check: "true"
+ec2_sub_eni: []
+ec2_root_volume:
+  ec2_root_volume_type: "gp3"
+  ec2_root_volume_size: "30"
+  ec2_root_volume_iops: ""
+  ec2_root_volume_throughput: ""
+  ec2_root_volume_sub_tag: {}
+ec2_sub_volume: []
+ec2_encrypt: "true"
+ec2_kms_key_arn: null
+ec2_user_data_file: ""
+ec2_metadata_options:
+  http_put_response_hop_limit: "1"
+  http_tokens: "required"
+ec2_tags:
+  Name: "${env}-${project}-${region_name}-ec2-crew-01a"

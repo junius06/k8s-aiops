@@ -1,0 +1,5 @@
+region      = "ap-northeast-2"
+env         = "dev"
+project     = "aiops-kiro"
+region_name = "seoul"
+account_id  = "181438959968"

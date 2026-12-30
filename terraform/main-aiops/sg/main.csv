@@ -1,0 +1,2 @@
+id,sg_name,type,from_port,to_port,protocol_type,cidr_block,src_sg,prefix_id,rule_description
+100,${env}-${project}-${region_name}-sg-crew,egress,443,443,TCP,0.0.0.0/0,,,HTTPS for SSM GitHub and Kiro

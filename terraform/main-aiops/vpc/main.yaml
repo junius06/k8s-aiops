@@ -1,0 +1,12 @@
+vpc_name: "${env}-${project}-${region_name}-vpc"
+vpc_cidr: "10.100.0.0/16"
+enable_dns_support: true
+enable_dns_hostnames: true
+public_nat_gateway_subnets: []
+public_subnet:
+  - subnet_cidr: "10.100.0.0/24"
+    map_public_ip_on_launch: false
+    tags:
+      Name: "${env}-${project}-${region_name}-sbn-crew-pub-a"
+private_subnet: []
+vpc_flow_log_s3_name: ""
