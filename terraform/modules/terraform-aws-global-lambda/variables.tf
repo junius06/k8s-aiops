@@ -16,10 +16,3 @@ variable "lambda_info" {
     sns_topic_arn                 = string
   }))
 }
-
-variable "sensitive_env_vars" {
-  description = "Lambda 환경 변수에 별도로 병합할 민감(sensitive) 변수 맵"
-  type        = map(string)
-  default     = {}
-  sensitive   = true
-}

@@ -385,9 +385,6 @@ module "lambda" {
   for_each = local.lambdas
 
   lambda_info = { (each.key) = each.value }
-  sensitive_env_vars = contains(keys(each.value.lambda_function_env_var), "SLACK_WEBHOOK_URL") ? {
-    SLACK_WEBHOOK_URL = var.slack_webhook_url
-  } : {}
 
   depends_on = [module.iam_role, module.cw_log_group, module.sns]
 }

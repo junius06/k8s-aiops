@@ -60,10 +60,3 @@ variable "frontend_https" {
   type    = bool
   default = false
 }
-
-variable "slack_webhook_url" {
-  description = "CloudWatch Alarm -> SNS -> Lambda 알림을 전송할 Slack Incoming Webhook URL"
-  type        = string
-  default     = ""
-  sensitive   = true
-}
