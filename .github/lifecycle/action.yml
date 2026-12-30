@@ -1,0 +1,107 @@
+name: EKS lifecycle
+description: Prepare and execute the selected Terraform lifecycle
+runs:
+  using: composite
+  steps:
+    # 지정한 버전의 Terraform CLI를 설치합니다.
+    - uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.13.3
+        terraform_wrapper: false
+
+    # Helm 차트를 검증하고 EKS 워크로드를 관리할 Helm CLI를 설치합니다.
+    - uses: azure/setup-helm@v4
+      with:
+        version: v3.19.0
+
+    # EKS 클러스터 상태와 Kubernetes 리소스를 확인할 kubectl을 설치합니다.
+    - uses: azure/setup-kubectl@v4
+      with:
+        version: v1.37.0
+
+    # lifecycle 준비 스크립트에서 사용하는 PyYAML을 설치합니다.
+    - name: Install YAML parser
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install PyYAML==6.0.2
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+    # start 실행 전에 lifecycle 및 Helm 패키징 테스트를 수행합니다.
+    - name: Test lifecycle and render release charts offline
+      if: env.OPERATION == 'start'
+      shell: bash
+      run: |
+        python3 -B -m unittest discover -s .github/lifecycle
+        python3 -B -m unittest discover -s terraform/main-cicd/tests
+
+    # AWS trust policy와 비교할 실제 OIDC claim을 출력합니다. bearer token은 출력하지 않습니다.
+    - name: Inspect GitHub OIDC claims
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import base64
+        import json
+        import os
+        import urllib.parse
+        import urllib.request
+
+        url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+        separator = "&" if "?" in url else "?"
+        request = urllib.request.Request(
+            url + separator + urllib.parse.urlencode({"audience": "sts.amazonaws.com"}),
+            headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
+        )
+        token = json.load(urllib.request.urlopen(request))["value"]
+        payload = token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload))
+        for key in ("iss", "aud", "sub", "repository", "environment", "ref"):
+            print(f"{key}={claims.get(key)}")
+        PY
+
+    # GitHub OIDC로 AWS IAM 역할을 맡아 이후 단계의 AWS 자격 증명을 설정합니다.
+    - name: Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/dev-aiops-githubActions-role
+        aws-region: ${{ env.AWS_REGION }}
+        role-session-name: eks-${{ env.OPERATION }}-${{ github.run_id }}
+        role-duration-seconds: 3600
+        inline-session-policy: >-
+          {"Version":"2012-10-17","Statement":[
+            {"Effect":"Allow","Action":"*","Resource":"*"},
+            {"Effect":"Deny","Action":["s3:DeleteBucket*","s3:PutBucket*","s3:PutLifecycleConfiguration"],"Resource":"arn:aws:s3:::k8s-aiops-terraform"},
+            {"Effect":"Deny","Action":["s3:DeleteObject*","s3:PutObjectTagging","s3:PutObjectAcl"],"Resource":"arn:aws:s3:::k8s-aiops-terraform/*tfstate"}
+          ]}
+
+    # 현재 세션이 의도한 AWS 계정과 역할로 인증됐는지 확인합니다.
+    - name: Verify AWS Identity
+      shell: bash
+      run: |
+        aws sts get-caller-identity
+
+    # 기존 프로젝트 이름과 Terraform state를 사용하는 작업 디렉터리를 준비합니다.
+    - name: Prepare Terraform roots
+      shell: bash
+      run: |
+        export WORK="$RUNNER_TEMP/eks-lifecycle"
+        echo "WORK=$WORK" >> "$GITHUB_ENV"
+        echo "KUBECONFIG=$RUNNER_TEMP/eks-config" >> "$GITHUB_ENV"
+        python3 .github/lifecycle/prepare.py
+
+    - name: Run selected lifecycle
+      shell: bash
+      run: python3 -u .github/lifecycle/run.py
+
+    - name: Inspect scheduling after a failed start
+      if: failure() && env.OPERATION == 'start'
+      continue-on-error: true
+      shell: bash
+      run: |
+        [[ -s "${KUBECONFIG:-}" ]] || exit 0
+        kubectl --request-timeout=10s get nodepools.karpenter.sh || true
+        kubectl --request-timeout=10s get nodeclaims.karpenter.sh || true
+        kubectl --request-timeout=10s get pods -A --field-selector=status.phase=Pending || true
+        kubectl --request-timeout=10s get events -A --field-selector=reason=FailedScheduling \
+          -o custom-columns='NAMESPACE:.metadata.namespace,POD:.involvedObject.name,REASON:.reason,COUNT:.count' || true

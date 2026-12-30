@@ -5,6 +5,7 @@ import re
 import subprocess
 import tempfile
 import time
+import traceback
 from pathlib import Path
 
 import frontend_tls
@@ -233,16 +234,53 @@ def apply_addons(*targets):
         raise
 
 
-def start(config):
-    adopt_https_rule(config)
-    tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
-    cluster, = outputs(INFRA)["eks_cluster_endpoints"]
+def prepare_alb_webhook():
+    print("Preparing AWS Load Balancer Controller before KEDA")
+    apply_addons('-target=module.helm_tier3_controllers["aws-load-balancer-controller"]')
+    ns = "aws-load-balancer"
+    run("kubectl", "-n", ns, "rollout", "status",
+        "deployment/aws-load-balancer-controller", "--timeout=5m")
+    deadline = time.monotonic() + 180
+    while True:
+        data = run("kubectl", "-n", ns, "get", "endpointslices.discovery.k8s.io",
+                   "-l", "kubernetes.io/service-name=aws-load-balancer-webhook-service",
+                   "--request-timeout=10s", "-o", "json", capture=True)
+        if any(ep.get("conditions", {}).get("ready") is True
+               for item in json.loads(data)["items"] for ep in item.get("endpoints", [])):
+            break
+        if time.monotonic() >= deadline:
+            print("::error::No ready AWS Load Balancer webhook endpoint after 180s")
+            raise SystemExit(1)
+        time.sleep(5)
+
+
+def start(config, selection="all"):
+    if selection in ("all", INFRA.name):
+        adopt_https_rule(config)
+        tf(INFRA, "apply", "-auto-approve", f"-lock-timeout={LOCK_TIMEOUT}")
+        cluster, = outputs(INFRA)["eks_cluster_endpoints"]
+    else:
+        cluster = config["cluster"]
     ready(cluster, config["addons"])
-    adopt_application_namespace()
-    # KEDA admission requires the target Deployments to exist. Leave tier 4
-    # untouched on retries until CodePipeline has rolled out the applications.
-    apply_addons("-target=module.helm_tier3_controllers",
-                 "-target=kubernetes_namespace_v1.application")
+    if selection == INFRA.name:
+        return
+    if selection in ("all", ADDONS.name):
+        if selection == "all":
+            adopt_application_namespace()
+        prepare_alb_webhook()
+        apply_addons("-target=module.helm_tier3_controllers",
+                     "-target=kubernetes_namespace_v1.application")
+        if selection == ADDONS.name:
+            # KEDA admission requires the application Deployments to exist.
+            deployments = json.loads(run("kubectl", "get", "deployments", "-n", NAMESPACE,
+                                         "-o", "json", capture=True))
+            names = {item["metadata"]["name"] for item in deployments["items"]}
+            missing = set(config["scaler_targets"]) - names
+            if missing:
+                print(f"Deferring tier 4 until after main-cicd. Missing: {sorted(missing)}", flush=True)
+            else:
+                apply_addons()
+            return
     run("kubectl", "-n", "aws-load-balancer", "rollout", "status",
         "deployment/aws-load-balancer-controller", "--timeout=10m")
     flags = []
@@ -261,7 +299,8 @@ def start(config):
         run("kubectl", "-n", NAMESPACE, "rollout", "status",
             f"deployment/{service}", "--timeout=5m")
 
-    apply_addons()
+    if selection == "all":
+        apply_addons()
     run("kubectl", "-n", NAMESPACE, "wait", "ingress/frontend",
         "--for=jsonpath={.status.loadBalancer.ingress[0].hostname}", "--timeout=10m")
     host = run("kubectl", "-n", NAMESPACE, "get", "ingress/frontend",
@@ -463,14 +502,31 @@ def cleanup_cni(config, infra):
     return deleted
 
 
-def stop(config):
-    states = {root: managed(root) for root in ROOTS}
-    apps = states[CICD]
-    clusters = attributes(states[INFRA], "aws_eks_cluster")
-    if apps or states[ADDONS]:
-        if len(clusters) != 1:
+def stop(config, selection="all"):
+    roots = selected_roots(selection)
+    states = {root: managed(root) for root in roots}
+    apps = states.get(CICD, [])
+    clusters = attributes(states.get(INFRA, []), "aws_eks_cluster")
+    if selection != "all":
+        root, = roots
+        if not states[root]:
+            print(f"{selection} already empty")
+            return
+        # Read dependent states only. Never destroy the cluster underneath them.
+        if root == INFRA:
+            for dependency in (CICD, ADDONS):
+                if dependent_state_exists(dependency):
+                    raise RuntimeError(f"Stop {dependency.name} before main-infra")
+        if root == ADDONS:
+            connect(config["cluster"])
+            if releases(config) or load_balancers(config["cluster"]):
+                raise RuntimeError("Remove application releases and load balancers before main-addons")
+            if dependent_state_exists(CICD):
+                raise RuntimeError("Stop main-cicd before main-addons")
+    if apps or (selection == "all" and states[ADDONS]):
+        if selection == "all" and len(clusters) != 1:
             raise RuntimeError("Expected one EKS cluster in infrastructure state")
-        cluster = clusters[0]["name"]
+        cluster = clusters[0]["name"] if clusters else config["cluster"]
         cicd = outputs(CICD) if apps else {}
         if cicd.get("eks_deployment", {}).get("cluster", cluster) != cluster:
             raise RuntimeError("Mismatched EKS state")
@@ -483,10 +539,11 @@ def stop(config):
         if before:
             run("aws", "elbv2", "wait", "load-balancers-deleted", "--load-balancer-arns", *before)
     # Also retry cleanup after a partial stop with empty Terraform state.
-    frontend_tls.cleanup(config, aws)
+    if CICD in roots:
+        frontend_tls.cleanup(config, aws)
     if apps:
         empty_stores(apps)
-    for root in reversed(ROOTS):
+    for root in reversed(roots):
         if states[root]:
             if root == INFRA:
                 cleanup_cni(config, states[root])
@@ -500,18 +557,53 @@ def stop(config):
                 print("Retrying main-infra destroy after CNI cleanup", flush=True)
                 tf(root, *args)
             verify_empty(root)
-    for root in ROOTS:
+    for root in roots:
         verify_empty(root)
     for item in clusters:
         remaining = load_balancers(item["name"])
         print(f"Remaining cluster load balancers: {remaining}")
         if remaining:
             raise RuntimeError("Cluster load balancers remain")
-    audit(config["project"])
+    if selection == "all":
+        audit(config["project"])
+
+
+def selected_roots(selection):
+    if selection == "all":
+        return ROOTS
+    for root in ROOTS:
+        if selection == root.name:
+            return (root,)
+    raise ValueError("Invalid Terraform root selection")
+
+
+def dependent_state_exists(root):
+    key = f"{root.name}/terraform.tfstate"
+    result = aws("s3api", "list-objects-v2", "--bucket", BUCKET, "--prefix", key)
+    keys = {item["Key"] for item in result.get("Contents", [])}
+    if key + ".tflock" in keys:
+        raise RuntimeError(f"{root.name} state is locked")
+    if key not in keys:
+        return False
+    raw = run("aws", "s3", "cp", f"s3://{BUCKET}/{key}", "-", capture=True)
+    return any(r["mode"] == "managed" and r["instances"] for r in json.loads(raw)["resources"])
+
+
+def main():
+    operation = os.environ["OPERATION"]
+    selection = os.environ["ROOT_MODULE"]
+    execute = {"start": start, "stop": stop}[operation]
+    print(f"{operation} · {selection}", flush=True)
+    for root in selected_roots(selection):
+        init(root)
+    execute(json.loads((WORK / "config.json").read_text()), selection)
 
 
 if __name__ == "__main__":
-    for root in ROOTS:
-        init(root)
-    config = json.loads((WORK / "config.json").read_text())
-    {"start": start, "stop": stop}[os.environ["OPERATION"]](config)
+    try:
+        main()
+    except Exception as error:
+        frames = traceback.extract_tb(error.__traceback__)
+        stages = [frame.name for frame in frames if frame.filename == __file__]
+        print(f"::error::Lifecycle failed in {' / '.join(stages)} ({type(error).__name__})")
+        raise

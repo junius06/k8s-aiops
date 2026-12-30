@@ -131,12 +131,45 @@ class PreparationTests(unittest.TestCase):
         output.assert_called_with(f"Service build: {job} FAILED ['BUILD'] service-url", flush=True)
         self.assertNotIn("private log", str(output.call_args_list))
 
+    def test_dispatch_choices_match_allowed_roots(self):
+        for operation in ("start", "stop"):
+            workflow = prepare.yaml.load(Path(f".github/workflows/{operation}.yml").read_text(),
+                                         Loader=prepare.yaml.BaseLoader)
+            options = workflow["on"]["workflow_dispatch"]["inputs"]["root_module"]
+            self.assertEqual(options["default"], "all")
+            self.assertEqual(options["options"], ["all", *(r.name for r in run.ROOTS)])
+            self.assertEqual(workflow["jobs"][operation]["env"]["ROOT_MODULE"], "${{ inputs.root_module }}")
+        for root in run.ROOTS:
+            self.assertEqual(run.selected_roots(root.name), (root,))
+        for invalid in ("", "../main-infra", "ALL"):
+            with self.assertRaises(ValueError):
+                run.selected_roots(invalid)
+
+    @patch.object(run, "run")
+    @patch.object(run, "aws")
+    def test_dependent_state_guard(self, aws, command):
+        key = "main-addons/terraform.tfstate"
+        aws.return_value = {"Contents": [{"Key": key + ".tflock"}]}
+        with self.assertRaisesRegex(RuntimeError, "locked"):
+            run.dependent_state_exists(run.ADDONS)
+        aws.return_value = {"Contents": [{"Key": key}]}
+        command.return_value = '{"resources":[{"mode":"managed","instances":[{}]}]}'
+        self.assertTrue(run.dependent_state_exists(run.ADDONS))
+        command.return_value = '{"resources":[]}'
+        self.assertFalse(run.dependent_state_exists(run.ADDONS))
+
+    @patch.object(run, "apply_addons")
+    @patch.object(run, "run", side_effect=["", '{"items":[{"endpoints":[{"conditions":{"ready":true}}]}]}'])
+    def test_alb_webhook_bootstrap(self, command, apply):
+        run.prepare_alb_webhook()
+        apply.assert_called_once_with('-target=module.helm_tier3_controllers["aws-load-balancer-controller"]')
+
     def test_existing_root_names_and_state_keys(self):
         settings = Path("terraform/main-infra/dev.auto.tfvars").read_text()
         account = next(line.split('"')[1] for line in settings.splitlines() if line.startswith("account_id"))
         for operation in ("start", "stop"):
             with self.subTest(operation=operation), tempfile.TemporaryDirectory() as tmp, patch.dict(
-                    os.environ, AWS_REGION=prepare.REGION), patch.object(
+                    os.environ, AWS_REGION=prepare.REGION, ROOT_MODULE="all"), patch.object(
                     prepare, "aws", side_effect=[account, "Enabled", "ami-123"]):
                 work = Path(tmp) / "roots"
                 certificate = f"arn:aws:acm:{prepare.REGION}:{account}:certificate/00000000-0000-0000-0000-000000000000"
@@ -208,6 +241,7 @@ class LifecycleTests(unittest.TestCase):
         self.tf = stack.enter_context(patch.object(run, "tf"))
         self.outputs = stack.enter_context(patch.object(run, "outputs", return_value={}))
         stack.enter_context(patch.object(run, "connect"))
+        stack.enter_context(patch.object(run, "prepare_alb_webhook"))
         self.uninstall = stack.enter_context(patch.object(run, "uninstall"))
         stack.enter_context(patch.object(run, "load_balancers", return_value=[]))
         self.audit = stack.enter_context(patch.object(run, "audit"))
@@ -296,6 +330,59 @@ class LifecycleTests(unittest.TestCase):
         with patch.object(run, "ready", side_effect=TimeoutError), self.assertRaises(TimeoutError):
             run.start({"addons": []})
         self.tf.assert_called_once_with(run.INFRA, "apply", "-auto-approve", "-lock-timeout=15m")
+
+    def test_single_starts_only_apply_selected_root(self):
+        config = dict(cluster="test", account="123", addons=[], scaler_targets=["frontend"],
+                      services=["frontend"], prefix="app")
+        self.outputs.side_effect = [{"eks_cluster_endpoints": {"test": "endpoint"}},
+                                    {"eks_deployment": {"cluster": "test", "enabled": True},
+                                     "pipeline_name": {"pipeline": "active"}}]
+        with patch.object(run, "ready"), patch.object(run, "reuse_artifacts", return_value=False), \
+                patch.object(run, "release") as release, patch.object(run, "releases", return_value={
+                    ("application", "app-frontend"): "deployed"}), patch.object(run, "run") as command:
+            run.start(config, "main-infra")
+            self.assertEqual([c.args[0] for c in self.tf.call_args_list], [run.INFRA])
+            self.tf.reset_mock()
+            command.return_value = '{"items":[]}'
+            run.start(config, "main-addons")
+            self.assertEqual(self.tf.call_count, 1)
+            self.assertIn("-target=module.helm_tier3_controllers", self.tf.call_args.args)
+            self.tf.reset_mock()
+            command.return_value = '{"items":[{"metadata":{"name":"frontend"}}]}'
+            run.start(config, "main-addons")
+            self.assertEqual([c.args[0] for c in self.tf.call_args_list], [run.ADDONS, run.ADDONS])
+            release.assert_not_called()
+            self.tf.reset_mock()
+            command.return_value = "example.ap-northeast-2.elb.amazonaws.com"
+            run.start(config, "main-cicd")
+            release.assert_called_once_with("active")
+            self.assertEqual([c.args[0] for c in self.tf.call_args_list], [run.CICD])
+
+    @patch.object(run, "dependent_state_exists", return_value=False)
+    @patch.object(run, "releases", return_value={})
+    def test_single_stops_are_scoped(self, releases, dependent):
+        for root, state in zip(run.ROOTS, (self.infra, [{}], self.apps)):
+            self.managed.side_effect = [state, [], []]
+            self.tf.reset_mock()
+            run.stop({"cluster": "test"}, root.name)
+            self.tf.assert_called_once_with(root, "destroy", "-auto-approve", "-lock-timeout=15m")
+            if root != run.CICD:
+                self.uninstall.assert_not_called()
+                self.cleanup.assert_not_called()
+        self.audit.assert_not_called()
+
+    def test_infra_stop_preserves_dependents(self):
+        with patch.object(run, "dependent_state_exists", return_value=True), self.assertRaisesRegex(
+                RuntimeError, "main-cicd"):
+            run.stop({}, "main-infra")
+        self.tf.assert_not_called()
+
+    def test_addons_stop_preserves_application(self):
+        with patch.object(run, "releases", return_value={"app": "deployed"}), self.assertRaisesRegex(
+                RuntimeError, "application"):
+            run.stop({"cluster": "test"}, "main-addons")
+        self.tf.assert_not_called()
+        self.uninstall.assert_not_called()
 
     def test_order(self):
         run.stop({"project": "test"})

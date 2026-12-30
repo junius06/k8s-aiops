@@ -1,16 +1,25 @@
 # EKS 개발 환경 시작과 종료
 
-GitHub Actions에서 [start](../workflows/start.yml) 또는 [stop](../workflows/stop.yml)을 선택하고 `main` 브랜치의 **Run workflow**를 누릅니다. 두 작업은 [공통 워크플로](../workflows/eks-lifecycle.yml)를 사용하며 동시에 실행되지 않습니다.
+GitHub Actions에서 [start](../workflows/start.yml) 또는 [stop](../workflows/stop.yml)을 선택하고 `main` 브랜치의 **Run workflow**를 누릅니다. 브랜치 아래 **Terraform root module**에서 실행 범위를 선택합니다. 두 작업은 [공통 액션](action.yml)을 사용하며 동시에 실행되지 않습니다. 기존과 같이 `main` 브랜치에서만 실행합니다.
+
+| 선택 | start | stop |
+| --- | --- | --- |
+| `all` (기본값) | 인프라, 컨트롤러, CI/CD, 앱 배포, KEDA와 HTTPS 검증을 순서대로 수행 | 모든 루트와 앱을 정리하고 전체 잔여 리소스를 검사 |
+| `main-infra` | 인프라 적용 및 EKS 준비 확인 | 하위 루트가 비었는지 확인한 후 인프라 삭제 |
+| `main-addons` | 컨트롤러와 네임스페이스 적용. 대상 Deployment가 모두 있으면 KEDA ScaledObject도 적용 | CI/CD 상태, 앱 릴리스 또는 클러스터 로드 밸런서가 남아 있으면 중단. 그 외에는 애드온과 관리 대상 네임스페이스 삭제 |
+| `main-cicd` | CI/CD 적용, 태그 기반 앱 배포, 롤아웃 및 HTTPS 확인 | 파이프라인 종료 대기, 앱 Helm 릴리스와 관리 인증서 정리, 관리 대상 저장소 비우기 및 CI/CD 삭제 |
+
+단독 실행은 선택한 루트에만 Terraform 변경을 적용합니다. 처음부터 따로 구성하려면 `main-infra` → `main-addons` → `main-cicd` → `main-addons` 순서로 실행하세요. 마지막 실행은 앱 설치 전에 보류했던 KEDA 설정을 적용합니다. 단독 삭제 순서는 `main-cicd` → `main-addons` → `main-infra`입니다. 전체 태그 검사는 `stop / all`에서만 실행합니다.
 
 ## 기존 개발 환경 사용
 
-Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform state를 사용합니다. **stop은 이 state에 기록된 리소스를 destroy하므로 기존 개발 환경 전체가 삭제됩니다.**
+Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform state를 사용합니다. **stop / all은 이 state에 기록된 리소스를 destroy하므로 기존 개발 환경 전체가 삭제됩니다.**
 
 | 구분 | S3 버킷 `k8s-aiops-terraform` 안의 키 |
 | --- | --- |
 | Terraform state 키 | `main-infra/terraform.tfstate`, `main-addons/terraform.tfstate`, `main-cicd/terraform.tfstate` |
 
-최초 실행이나 `stop` 이후에는 S3에 state 파일이 없거나 비어 있어도 `start`가 `main-infra`부터 순서대로 apply를 실행합니다. Terraform은 결과를 위 state 키에 기록합니다. 기존 리소스가 남아 있고 state가 로컬에만 있다면 중복 생성을 피하기 위해 먼저 S3로 마이그레이션하세요.
+전체 실행 기준으로 최초 실행이나 `stop` 이후에는 S3에 state 파일이 없거나 비어 있어도 `start`가 `main-infra`부터 순서대로 apply를 실행합니다. Terraform은 결과를 위 state 키에 기록합니다. 기존 리소스가 남아 있고 state가 로컬에만 있다면 중복 생성을 피하기 위해 먼저 S3로 마이그레이션하세요.
 
 ## 처음 한 번 준비할 항목
 

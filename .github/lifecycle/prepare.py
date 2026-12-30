@@ -28,6 +28,7 @@ def write(path, data):
 def prepare(work, operation):
     if operation not in ("start", "stop") or os.environ["AWS_REGION"] != REGION:
         raise ValueError("Unexpected operation or region")
+    selection = os.environ.get("ROOT_MODULE", "all")
     source = Path("terraform")
     settings = dict(re.findall(r'^([a-z_]+)\s*=\s*"([^"]+)"', (
         source / "main-infra/dev.auto.tfvars").read_text(), re.M))
@@ -57,7 +58,7 @@ def prepare(work, operation):
     cicd_settings = {**settings, "artifact_bucket_name": ARTIFACT_BUCKET}
     frontend_host = os.getenv("FRONTEND_HOST", "").strip()
     certificate = os.getenv("FRONTEND_CERTIFICATE_ARN", "").strip()
-    if operation == "start" and (frontend_host or certificate):
+    if operation == "start" and selection in ("all", "main-cicd") and (frontend_host or certificate):
         if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", frontend_host):
             raise ValueError("Set FRONTEND_HOST to the DNS name covered by the certificate")
         if not re.fullmatch(fr"arn:aws:acm:{REGION}:{account}:certificate/[0-9a-f-]{{36}}", certificate):
@@ -71,7 +72,7 @@ def prepare(work, operation):
     version = eks["eks_cluster_version"]
     template, = eks["eks_launch_template"]
     group, = eks["eks_node_group"]
-    if operation == "start":
+    if operation == "start" and selection in ("all", "main-infra"):
         ami = aws("ssm", "get-parameter", "--name",
                   f"/aws/service/eks/optimized-ami/{version}/amazon-linux-2023/arm64/standard/recommended/image_id",
                   "--query", "Parameter.Value")
@@ -100,6 +101,10 @@ def prepare(work, operation):
     (work / "modules/artifact-store/ephemeral_override.tf").write_text(
         'resource "aws_s3_bucket" "this" { force_destroy = true }\n')
     services = read(Path("helm-charts/releases.yaml"))["services"]
+    targets = []
+    if operation == "start" and selection == "main-addons":
+        scalers = read(work / "main-addons/helm/keda-scalers.yaml")["helm_values"]["scaledObjects"]
+        targets = [item["targetDeployment"] for item in scalers.values()]
     (work / "config.json").write_text(json.dumps({
         "cluster": re.sub(r"\$\{(\w+)\}", lambda m: settings[m[1]], eks["eks_cluster_name"]),
         "account": account,
@@ -107,7 +112,7 @@ def prepare(work, operation):
         "frontend_alb": "{env}-{project}-{region_name}-alb-ext-frontend".format(**settings),
         "project": settings["project"],
         "prefix": deploy["eks"]["release_prefix"],
-        "services": services, "addons": [a["name"] for a in eks["eks_cluster_addon"]],
+        "services": services, "scaler_targets": targets, "addons": [a["name"] for a in eks["eks_cluster_addon"]],
     }))
 
 

@@ -1,14 +1,51 @@
 name: stop
+run-name: stop · ${{ inputs.root_module }}
 on:
   workflow_dispatch:
+    inputs:
+      root_module:
+        description: Terraform root module
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - main-infra
+          - main-addons
+          - main-cicd
 
 permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: eks-lifecycle-dev
+  cancel-in-progress: false
+
 jobs:
   stop:
-    if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/eks-lifecycle.yml
-    with:
-      operation: stop
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 235
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROOT_MODULE: ${{ inputs.root_module }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      FRONTEND_CERTIFICATE_ARN: ${{ vars.FRONTEND_CERTIFICATE_ARN }}
+      FRONTEND_HOST: ${{ vars.FRONTEND_HOST }}
+      AWS_PAGER: ''
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: '0'
+      OPERATION: stop
+    steps:
+      # 저장소 파일과 Git 태그를 가져와 배포 대상 소스를 준비합니다.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/lifecycle
