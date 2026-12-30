@@ -21,7 +21,7 @@ cw_alarm_dimensions  : {}
 cw_log_metric_filter:
   name           : "${env}-${project}-${region_name}-lmf-task04-frontend-5xx"
   log_group_name : "/aws/containerinsights/${env}-${project}-${region_name}-eks-svc-cluster-01/application"
-  pattern        : "{ ($.kubernetes.pod_name = \"frontend*\") && ($.log = \"*500*\" || $.log = \"*could not retrieve cart*\" || $.log = \"*rpc error*\" || $.log = \"*connection refused*\") }"
+  pattern        : '{ ($.kubernetes.pod_name = "frontend*") && ($.log = "*\"http.resp.status\":500*" || $.log = "*could not retrieve cart*" || $.log = "*rpc error*" || $.log = "*connection refused*") }'
   metric_transformation:
     name          : "FrontendRuntimeErrorCount"
     namespace     : "Custom/K8sAIOps"

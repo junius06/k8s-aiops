@@ -1,0 +1,56 @@
+##################################
+# SNS
+##################################
+sns_name : "sns-ue1-bedrock-mkkim-log-01"
+sns_tags:
+  "Name": "sns-ue1-bedrock-mkkim-log-01"
+  "test": "123123"
+##################################
+# SNS Policy
+##################################
+# sns_access_policy: {
+#   "Version": "2008-10-17",
+#   "Id": "__default_policy_ID",
+#   "Statement": [
+#     {
+#       "Sid": "__default_statement_ID",
+#       "Effect": "Allow",
+#       "Principal": {
+#         "AWS": "*"
+#       },
+#       "Action": [
+#         "SNS:Publish",
+#         "SNS:RemovePermission",
+#         "SNS:SetTopicAttributes",
+#         "SNS:DeleteTopic",
+#         "SNS:ListSubscriptionsByTopic",
+#         "SNS:GetTopicAttributes",
+#         "SNS:AddPermission",
+#         "SNS:Subscribe"
+#       ],
+#       "Resource": "arn:aws:sns:ap-northeast-2:381491915935:sns-ue1-bedrock-test-log-01",
+#       "Condition": {
+#         "StringEquals": {
+#           "AWS:SourceOwner": "381491915935"
+#         }
+#       }
+#     }
+#   ]
+# }
+# sns_delivery_policy: {
+#   "http": {
+#     "defaultHealthyRetryPolicy": {
+#       "minDelayTarget": 20,
+#       "maxDelayTarget": 20,
+#       "numRetries": 3,
+#       "numMaxDelayRetries": 0,
+#       "numNoDelayRetries": 0,
+#       "numMinDelayRetries": 0,
+#       "backoffFunction": "linear"
+#     },
+#     "disableSubscriptionOverrides": false,
+#     "defaultRequestPolicy": {
+#       "headerContentType": "text/plain; charset=UTF-8"
+#     }
+#   }
+# }

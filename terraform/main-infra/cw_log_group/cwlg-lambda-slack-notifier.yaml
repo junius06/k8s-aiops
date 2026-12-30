@@ -1,0 +1,15 @@
+##################################
+# CloudWatch Log Group (Lambda Slack Notifier)
+##################################
+cw_log_group_name              : "/aws/lambda/${env}-${project}-${region_name}-lambda-slack-notifier"
+cw_log_group_retention_in_days : 14
+cw_log_group_class             : "STANDARD"
+cw_log_group_kms_key_arn       : ""
+cw_log_group_skip_destroy      : false
+
+cw_log_group_tags:
+  Name      : "/aws/lambda/${env}-${project}-${region_name}-lambda-slack-notifier"
+  Component : "slack-notifier"
+
+cw_log_group_resource_policy      : null
+cw_log_group_subscription_filters : []

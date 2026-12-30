@@ -1,0 +1,30 @@
+##################################
+# IAM Role (Lambda Slack Notifier)
+##################################
+iam_role_name : "${env}-${project}-${region_name}-role-lambda-slack-notifier"
+iam_instance_profile_role: "false"
+iam_assume_role_policy : {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "sts:AssumeRole"
+            ],
+            "Principal": {
+                "Service": [
+                    "lambda.amazonaws.com"
+                ]
+            }
+        }
+    ]
+}
+##################################
+# IAM Policy(Managed)
+##################################
+iam_managed_policy:
+- "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+##################################
+# IAM Policy(Custom)
+##################################
+iam_custom_policy: []

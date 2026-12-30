@@ -359,3 +359,33 @@ module "sns" {
 
   sns_info = { (each.key) = each.value }
 }
+
+################
+# Lambda
+################
+locals {
+  lambda_files = fileset("${path.module}/lambda", "*.yaml")
+
+  lambdas_list = [
+    for file in local.lambda_files : yamldecode(templatefile("${path.module}/lambda/${file}", {
+      env               = var.env
+      project           = var.project
+      region_name       = var.region_name
+      region            = var.region
+      account_id        = var.account_id
+      slack_webhook_url = var.slack_webhook_url
+    }))
+  ]
+
+  lambdas = { for l in local.lambdas_list : l.lambda_function_name => l }
+}
+
+module "lambda" {
+  source = "../modules/terraform-aws-global-lambda"
+
+  for_each = local.lambdas
+
+  lambda_info = { (each.key) = each.value }
+
+  depends_on = [module.iam_role, module.cw_log_group, module.sns]
+}

@@ -1,0 +1,39 @@
+##################################
+# Lambda Function (SNS -> Slack Notifier)
+##################################
+lambda_function_name          : "${env}-${project}-${region_name}-lambda-slack-notifier"
+lambda_function_role_arn      : "arn:aws:iam::${account_id}:role/${env}-${project}-${region_name}-role-lambda-slack-notifier"
+lambda_function_runtime       : "python3.12"
+lambda_function_architectures : "arm64"
+lambda_function_handler       : "lambda_function.lambda_handler"
+lambda_function_timeout       : "30"
+lambda_function_tags:
+  Name      : "${env}-${project}-${region_name}-lambda-slack-notifier"
+  Component : "slack-notifier"
+##################################
+# Lambda Function Env Variables
+##################################
+lambda_function_env_var:
+  SLACK_WEBHOOK_URL : "${slack_webhook_url}"
+  CLUSTER_NAME      : "${env}-${project}-${region_name}-eks-svc-cluster-01"
+##################################
+# Lambda Function Logging
+##################################
+lambda_function_log_format : "Text"
+lambda_function_log_group  : "/aws/lambda/${env}-${project}-${region_name}-lambda-slack-notifier"
+##################################
+# Lambda Function Trigger (SNS)
+##################################
+lambda_function_trigger_type : "sns"
+lambda_function_trigger_id   : "arn:aws:sns:${region}:${account_id}:${env}-${project}-${region_name}-sns-ops-alert"
+##################################
+# Lambda Function Payload
+##################################
+lambda_payload_file_dir : "slack-notifier"
+##################################
+# Lambda Function Layer
+##################################
+lambda_function_layer_name          : ""
+lambda_function_layer_file_name     : ""
+lambda_function_layer_runtime       : ""
+lambda_function_layer_architectures : ""
