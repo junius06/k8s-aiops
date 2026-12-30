@@ -29,10 +29,12 @@ cw_log_metric_filter:
     default_value : "0"
     unit          : "Count"
 
-# 추후 SNS/Slack/AWS Ops Agent 연동 시 아래 ARN 추가
-cw_alarm_actions                   : []
-cw_alarm_ok_actions                : []
-cw_alarm_insufficient_data_actions : []
+# SNS 통합 알림 토픽 연동 (발생/복구)
+cw_alarm_actions:
+  - "arn:aws:sns:${region}:${account_id}:${env}-${project}-${region_name}-sns-ops-alert"
+cw_alarm_ok_actions:
+  - "arn:aws:sns:${region}:${account_id}:${env}-${project}-${region_name}-sns-ops-alert"
+cw_alarm_insufficient_data_actions: []
 
 cw_alarm_tags:
   Name      : "${env}-${project}-${region_name}-cwa-task03-node-failure"

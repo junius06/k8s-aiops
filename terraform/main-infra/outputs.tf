@@ -90,3 +90,11 @@ output "cw_alarm_arns" {
     alarm_name => alarm_mod.cw_alarm[alarm_name].arn
   }
 }
+
+output "sns_topic_arns" {
+  description = "SNS Topic 이름별 ARN 맵"
+  value = {
+    for topic_name, sns_mod in module.sns :
+    topic_name => sns_mod.sns_topic[topic_name].arn
+  }
+}

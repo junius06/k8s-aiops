@@ -1,0 +1,73 @@
+##################################
+# SNS Topic
+# CloudWatch Alarm / EventBridge 알림 수신용 SNS 토픽
+##################################
+sns_name                        : "${env}-${project}-${region_name}-sns-ops-alert"
+sns_display_name                : ""
+sns_fifo_topic                  : false
+sns_content_based_deduplication : false
+sns_kms_master_key_id           : ""
+
+sns_tags:
+  Name      : "${env}-${project}-${region_name}-sns-ops-alert"
+  Component : "ops-alert"
+
+##################################
+# SNS Policy
+# CloudWatch Alarm 및 EventBridge에서 SNS 토픽으로 알림 발행 허용
+##################################
+sns_access_policy:
+  Version: "2012-10-17"
+  Id: "__default_policy_ID"
+  Statement:
+    - Sid: "AllowAccountOwner"
+      Effect: "Allow"
+      Principal:
+        AWS: "arn:aws:iam::${account_id}:root"
+      Action:
+        - "SNS:GetTopicAttributes"
+        - "SNS:SetTopicAttributes"
+        - "SNS:AddPermission"
+        - "SNS:RemovePermission"
+        - "SNS:DeleteTopic"
+        - "SNS:Subscribe"
+        - "SNS:ListSubscriptionsByTopic"
+        - "SNS:Publish"
+      Resource: "arn:aws:sns:${region}:${account_id}:${env}-${project}-${region_name}-sns-ops-alert"
+      Condition:
+        StringEquals:
+          AWS:SourceOwner: "${account_id}"
+    - Sid: "AllowCloudWatchAndEventBridgePublish"
+      Effect: "Allow"
+      Principal:
+        Service:
+          - "cloudwatch.amazonaws.com"
+          - "events.amazonaws.com"
+      Action:
+        - "SNS:Publish"
+      Resource: "arn:aws:sns:${region}:${account_id}:${env}-${project}-${region_name}-sns-ops-alert"
+      Condition:
+        StringEquals:
+          aws:SourceAccount: "${account_id}"
+
+sns_delivery_policy: null
+  # http:
+  #   defaultHealthyRetryPolicy:
+  #     minDelayTarget: 20
+  #     maxDelayTarget: 20
+  #     numRetries: 3
+  #     numMaxDelayRetries: 0
+  #     numNoDelayRetries: 0
+  #     numMinDelayRetries: 0
+  #     backoffFunction: "linear"
+  #   disableSubscriptionOverrides: false
+  #   defaultRequestPolicy:
+  #     headerContentType: "text/plain; charset=UTF-8"
+
+##################################
+# SNS Subscriptions (선택)
+##################################
+sns_subscriptions: []
+  # - protocol             : "email"
+  #   endpoint             : "ops@example.com"
+  #   raw_message_delivery : false

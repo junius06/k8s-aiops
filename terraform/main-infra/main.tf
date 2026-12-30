@@ -330,5 +330,32 @@ module "cw_alarm" {
 
   cw_alarm_info = { (each.key) = each.value }
 
-  depends_on = [module.cw_log_group, module.eventbridge]
+  depends_on = [module.cw_log_group, module.eventbridge, module.sns]
+}
+
+################
+# SNS
+################
+locals {
+  sns_files = fileset("${path.module}/sns", "*.yaml")
+
+  snss_list = [
+    for file in local.sns_files : yamldecode(templatefile("${path.module}/sns/${file}", {
+      env         = var.env
+      project     = var.project
+      region_name = var.region_name
+      region      = var.region
+      account_id  = var.account_id
+    }))
+  ]
+
+  snss = { for s in local.snss_list : s.sns_name => s }
+}
+
+module "sns" {
+  source = "../modules/terraform-aws-global-sns"
+
+  for_each = local.snss
+
+  sns_info = { (each.key) = each.value }
 }
