@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-SECRET_ID = os.getenv("SECRET_ID", "dev/aiops/ops-agent-webhook")
+SECRET_ID = os.getenv("SECRET_ID", "k8s-aiops")
 TOPIC_ARN = os.getenv("TOPIC_ARN", "arn:aws:sns:ap-northeast-2:181438959968:dev-aiops-seoul-sns-ops-alert")
 CLUSTER = os.getenv("CLUSTER_NAME", "dev-aiops-seoul-eks-svc-cluster-01")
 PREFIX = os.getenv("ALARM_PREFIX", "dev-aiops-seoul-cwa-")
