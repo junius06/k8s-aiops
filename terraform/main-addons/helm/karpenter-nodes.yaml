@@ -61,7 +61,7 @@ helm_values:
           values:
             - "on-demand"
       limits:
-        cpu: "3" # msa service 배포 필요하므로..
+        cpu: "8" # 롤링 업데이트·노드 교체 여유 확보 (TASK-02 진행 시에만 일시적으로 3~4로 축소)
       disruption:
         consolidationPolicy: WhenEmptyOrUnderutilized
         consolidateAfter: 1m
