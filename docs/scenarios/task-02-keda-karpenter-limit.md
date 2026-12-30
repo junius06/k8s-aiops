@@ -35,13 +35,14 @@ aws cloudwatch describe-alarms --region "$AWS_REGION" \
 # 1) ops-nodepool CPU 상한을 3 vCPU로 고정 (이미 3이면 유지)
 kubectl patch nodepool ops-nodepool --type=merge -p '{"spec":{"limits":{"cpu":"3"}}}'
 
-# 2-A) 클러스터 내부 hey로 즉시 부하 주입 (가장 간편)
-kubectl -n "$NS" run load-gen --rm -it --restart=Never --image=williamyeh/hey -- \
-  -z 3m -c 200 http://frontend.application.svc.cluster.local/
+# 2-A) 로컬 JMeter(Non-GUI)로 ALB 부하 주입
+jmeter -n -t chaos-tests/stress.jmx \
+  -JHOST=dev-aiops-seoul-alb-ext-frontend-1155637643.ap-northeast-2.elb.amazonaws.com \
+  -JPORT=80 -JPROTOCOL=http -JTHREADS=500 -JRAMP=15 -JDURATION=180 \
+  -l result.jtl
 
-# 2-B) (대안) 로컬 JMeter로 ALB 외부 부하 주입
-# ※ chaos-tests/stress.jmx 내부 ALB 도메인을 현재 ALB 주소로 맞춘 뒤 실행
-# jmeter -n -t chaos-tests/stress.jmx -l result.jtl
+# 2-B) (대안) 스크립트로 자동 실행 (로컬 jmeter 없으면 클러스터 내 alpine/jmeter 파드로 자동 실행)
+# ./chaos-tests/task02-scaling.sh inject 180 500
 ```
 
 ---
