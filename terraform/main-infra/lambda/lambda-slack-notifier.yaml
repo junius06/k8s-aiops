@@ -12,7 +12,7 @@ lambda_function_tags:
   Component : "slack-notifier"
 
 lambda_function_env_var:
-  SLACK_WEBHOOK_URL : "${slack_webhook_url}"
+  SLACK_WEBHOOK_URL : "" # var.slack_webhook_url (sensitive)로 주입
 
 lambda_function_log_format : "Text"
 lambda_function_log_group  : "/aws/lambda/${env}-${project}-${region_name}-lambda-slack-notifier"

@@ -368,12 +368,11 @@ locals {
 
   lambdas_list = [
     for file in local.lambda_files : yamldecode(templatefile("${path.module}/lambda/${file}", {
-      env               = var.env
-      project           = var.project
-      region_name       = var.region_name
-      region            = var.region
-      account_id        = var.account_id
-      slack_webhook_url = var.slack_webhook_url
+      env         = var.env
+      project     = var.project
+      region_name = var.region_name
+      region      = var.region
+      account_id  = var.account_id
     }))
   ]
 
@@ -386,6 +385,9 @@ module "lambda" {
   for_each = local.lambdas
 
   lambda_info = { (each.key) = each.value }
+  sensitive_env_vars = contains(keys(each.value.lambda_function_env_var), "SLACK_WEBHOOK_URL") ? {
+    SLACK_WEBHOOK_URL = var.slack_webhook_url
+  } : {}
 
   depends_on = [module.iam_role, module.cw_log_group, module.sns]
 }
