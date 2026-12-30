@@ -502,11 +502,71 @@ def cleanup_cni(config, infra):
     return deleted
 
 
-def stop(config, selection="all"):
+def unmanaged_addons(cluster, resources):
+    """Compare chart ownership against the current cluster before tearing down EKS."""
+    connect(cluster)
+    installed = json.loads(run("helm", "list", "--all", "--all-namespaces",
+                               "--output", "json", capture=True))
+    charts = {path.stem for path in (ADDONS / "helm").glob("*.yaml")}
+    managed_charts = {(h["namespace"], h["name"]) for h in attributes(resources, "helm_release")}
+    return sorted(f"{h['namespace']}/{h['name']}" for h in installed
+                  if h["name"] in charts and (h["namespace"], h["name"]) not in managed_charts)
+
+
+def preview_destroy(root):
+    # Terraform plans can contain secrets. Print only counts and diagnostic titles.
+    raw = tf(root, "plan", "-destroy", "-lock=false", "-input=false", "-json", capture=True)
+    for line in raw.splitlines():
+        event = json.loads(line)
+        if event.get("type") == "change_summary":
+            changes = event["changes"]
+            print(f"{root.name} plan: {changes['remove']} to destroy", flush=True)
+            return
+    raise RuntimeError(f"No destroy plan summary for {root.name}")
+
+
+def stop(config, selection="all", *, dry_run=False):
     roots = selected_roots(selection)
     states = {root: managed(root) for root in roots}
     apps = states.get(CICD, [])
     clusters = attributes(states.get(INFRA, []), "aws_eks_cluster")
+    for root, resources in states.items():
+        count = sum(len(resource["instances"]) for resource in resources)
+        print(f"{root.name} managed instances: {count}", flush=True)
+
+    blockers = []
+    live = bool(clusters)
+    if not clusters and (INFRA in roots or ADDONS in roots):
+        live = config["cluster"] in aws("eks", "list-clusters")["clusters"]
+    if INFRA in roots and not clusters and live:
+        blockers.append("Live EKS cluster missing from main-infra S3 state. Reconcile the original Terraform state.")
+    if clusters and (len(clusters) != 1 or clusters[0]["name"] != config["cluster"]):
+        blockers.append("Unexpected EKS cluster in main-infra state")
+    if ADDONS in roots and live and (not clusters or not blockers):
+        missing = unmanaged_addons(config["cluster"], states[ADDONS])
+        if missing:
+            blockers.append(f"Live releases missing from main-addons S3 state: {', '.join(missing)}")
+    if selection == "all" and (apps or states[ADDONS]) and not clusters and not blockers:
+        blockers.append("Expected one EKS cluster in infrastructure state")
+    if dry_run:
+        for root in reversed(roots):
+            if not states[root]:
+                continue
+            try:
+                preview_destroy(root)
+            except subprocess.CalledProcessError as error:
+                for line in (error.stdout or "").splitlines():
+                    event = json.loads(line)
+                    if event.get("type") == "diagnostic":
+                        print(f"{root.name}: {event['diagnostic']['summary']}", flush=True)
+                blockers.append(f"Destroy plan failed for {root.name}")
+        if apps:
+            active = active_executions(attributes(apps, "aws_codepipeline"))
+            print(f"Pipeline executions to wait for: {active}", flush=True)
+    if blockers:
+        for message in blockers:
+            print(f"::error::{message}", flush=True)
+        raise RuntimeError("; ".join(blockers))
     if selection != "all":
         root, = roots
         if not states[root]:
@@ -524,12 +584,16 @@ def stop(config, selection="all"):
             if dependent_state_exists(CICD):
                 raise RuntimeError("Stop main-cicd before main-addons")
     if apps or (selection == "all" and states[ADDONS]):
-        if selection == "all" and len(clusters) != 1:
-            raise RuntimeError("Expected one EKS cluster in infrastructure state")
         cluster = clusters[0]["name"] if clusters else config["cluster"]
         cicd = outputs(CICD) if apps else {}
         if cicd.get("eks_deployment", {}).get("cluster", cluster) != cluster:
             raise RuntimeError("Mismatched EKS state")
+        if dry_run:
+            connect(cluster)
+            print(f"Application releases: {len(releases(config))}, load balancers: {len(load_balancers(cluster))}")
+            print(f"Repositories to empty: {len(attributes(apps, 'aws_ecr_repository'))}, "
+                  f"buckets to empty: {len(attributes(apps, 'aws_s3_bucket'))}")
+            return
         pipelines = list(attributes(apps, "aws_codepipeline"))
         wait_until_clear("pipeline executions", lambda: active_executions(pipelines),
                          timeout=900, interval=20)
@@ -538,6 +602,8 @@ def stop(config, selection="all"):
         uninstall(config)
         if before:
             run("aws", "elbv2", "wait", "load-balancers-deleted", "--load-balancer-arns", *before)
+    if dry_run:
+        return
     # Also retry cleanup after a partial stop with empty Terraform state.
     if CICD in roots:
         frontend_tls.cleanup(config, aws)
@@ -592,11 +658,19 @@ def dependent_state_exists(root):
 def main():
     operation = os.environ["OPERATION"]
     selection = os.environ["ROOT_MODULE"]
-    execute = {"start": start, "stop": stop}[operation]
+    if operation not in ("start", "stop"):
+        raise ValueError("Unknown operation")
+    mode = os.environ.get("STOP_DRY_RUN", "true")
+    if operation == "stop" and mode not in ("true", "false"):
+        raise ValueError("Invalid STOP_DRY_RUN")
     print(f"{operation} · {selection}", flush=True)
     for root in selected_roots(selection):
         init(root)
-    execute(json.loads((WORK / "config.json").read_text()), selection)
+    config = json.loads((WORK / "config.json").read_text())
+    if operation == "stop":
+        stop(config, selection, dry_run=mode == "true")
+    else:
+        start(config, selection)
 
 
 if __name__ == "__main__":

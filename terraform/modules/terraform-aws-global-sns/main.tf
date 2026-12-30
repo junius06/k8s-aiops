@@ -1,3 +1,9 @@
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws" }
+  }
+}
+
 locals {
   sns_subscriptions = merge(concat([{}], [
     for topic_key, topic in var.sns_info : {

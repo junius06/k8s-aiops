@@ -11,6 +11,18 @@ GitHub Actions에서 [start](../workflows/start.yml) 또는 [stop](../workflows/
 
 단독 실행은 선택한 루트에만 Terraform 변경을 적용합니다. 처음부터 따로 구성하려면 `main-infra` → `main-addons` → `main-cicd` → `main-addons` 순서로 실행하세요. 마지막 실행은 앱 설치 전에 보류했던 KEDA 설정을 적용합니다. 단독 삭제 순서는 `main-cicd` → `main-addons` → `main-infra`입니다. 전체 태그 검사는 `stop / all`에서만 실행합니다.
 
+## stop 모의 실행과 상태 복구
+
+`stop`의 **모의 실행**(`dry_run`)은 기본으로 켜져 있습니다. 체크한 상태에서 `all`을 선택하면 S3에서 관리하는 리소스 수와 EKS 및 Helm 상태를 대조하고, 비어 있지 않은 루트에 `terraform plan -destroy -lock=false`를 실행합니다. 변경 명령을 실행하지 않으므로 실제 삭제 권한과 삭제 시점의 종속성까지 검증하지는 않습니다. 로컬 Terraform 작업이 끝난 뒤 확인하세요. 실제 종료 시에만 체크를 해제하세요.
+
+실제 클러스터 또는 애드온이 S3 상태에서 누락됐다는 메시지가 나오면 전체 삭제와 새 배포를 중단하고 원래 배포한 환경에서 확인합니다.
+
+1. 기존에 로컬 백엔드를 사용했던 컴퓨터에서 변경 전 설정과 원본 상태를 안전한 별도 위치에 백업합니다. 상태 파일은 커밋하지 않습니다. `main-infra`와 `main-addons`에서 각각 `terraform workspace show`와 `terraform state list`로 원본 상태와 대상 리소스를 확인합니다.
+2. 해당 상태가 현재 AWS 계정과 클러스터에 대응하는지 확인합니다. S3에서 같은 키에 관리 리소스가 이미 존재하면 자동으로 합치거나 덮어쓰지 마세요. 이전 클러스터의 S3 버전도 그대로 복구하지 마세요.
+3. 대상 S3 키에 관리 리소스가 없고 로컬 원본이 확인된 경우, 변경된 S3 백엔드 설정을 받은 후 **원래 배포한 컴퓨터와 작업 폴더**에서 루트별로 `terraform init -migrate-state`를 실행합니다. 원본과 대상이 맞는지 확인한 뒤 복사 여부를 결정합니다. `-reconfigure`나 강제 복사는 사용하지 않습니다.
+4. 각 루트에서 `terraform state list`와 `terraform plan`으로 이름, ID, 예기치 않은 재생성 여부를 확인합니다. 특히 SNS 모듈은 원래 배포한 모듈의 리소스 주소와 대조합니다. 기존 S3 상태가 있는 `main-cicd`는 이관하지 않습니다.
+5. `stop / all` 모의 실행으로 다시 확인합니다. 원본 상태를 찾을 수 없다면 실제 리소스의 소유권과 Terraform 주소를 확인하고 별도로 가져와야 합니다.
+
 ## 기존 개발 환경 사용
 
 Actions는 기존 개발 환경과 같은 프로젝트 이름 및 Terraform state를 사용합니다. **stop / all은 이 state에 기록된 리소스를 destroy하므로 기존 개발 환경 전체가 삭제됩니다.**

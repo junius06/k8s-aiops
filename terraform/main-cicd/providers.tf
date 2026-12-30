@@ -1,7 +1,11 @@
 terraform {
-  required_version = ">= 1.10.0"
+  required_version = ">= 1.11.0"
 
   required_providers {
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.4.2"
+    }
     kubernetes = {
       source  = "hashicorp/kubernetes"
       version = "~> 2.38"
@@ -23,7 +27,8 @@ terraform {
 
 # TFE 사용 시, assume_role 블록 추가 필요
 provider "aws" {
-  region = var.region
+  region              = var.region
+  allowed_account_ids = [var.account_id]
 
   default_tags {
     tags = {

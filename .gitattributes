@@ -1,0 +1,6 @@
+# Terraform embeds these files in Linux user data, buildspecs and deployment bundles.
+terraform/main-cicd/**/*.sh text eol=lf
+terraform/main-cicd/**/*.yaml text eol=lf
+terraform/main-cicd/**/*.py text eol=lf
+terraform/modules/terraform-aws-global-codedeploy/eks/*.sh.tftpl text eol=lf
+helm-charts/frontend/templates/ingress.yaml text eol=lf
